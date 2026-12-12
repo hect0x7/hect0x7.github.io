@@ -8,15 +8,18 @@
   <title>设置 · jm-view-server</title>
   <link rel="manifest" href="static/manifest.webmanifest">
   <meta name="theme-color" content="#5b5bd6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="看本">
   <link rel="icon" type="image/png" href="static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="static/icons/icon-192.png">
   <script>
     (function(){var s=localStorage.getItem('jmv-theme'),p=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',s||(p?'dark':'light'));})();
   </script>
-  <link rel="stylesheet" href="static/css/app.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/sync-settings.css?v=e339db7">
-  <script src="static/js/vfs-seed.js?v=e339db7"></script>
-  <script src="static/js/mock-backend.js?v=e339db7"></script>
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/sync-settings.css?v=0.3.14">
+  <script src="static/js/vfs-seed.js?v=0.3.14"></script>
+  <script src="static/js/mock-backend.js?v=0.3.14"></script>
 </head>
 <body class="settings-page">
 <div class="app">
@@ -25,7 +28,7 @@
     <div class="topbar">
       <span class="settings-top-title">设置</span>
       <div class="spacer"></div>
-      <span class="settings-local-badge">设备设置 · 按需同步记忆</span>
+      <span class="settings-local-badge">在线演示 · 仅本浏览器</span>
     </div>
 
     <div class="content settings-content">
@@ -37,16 +40,16 @@
           <a href="#message"><span class="settings-icon" data-settings-icon="chat" aria-hidden="true"></span>消息身份</a>
           <a href="#shortcuts"><span class="settings-icon" data-settings-icon="keyboard" aria-hidden="true"></span>快捷键</a>
           <a href="#data"><span class="settings-icon" data-settings-icon="database" aria-hidden="true"></span>本地数据</a>
-          <a href="#sync"><span class="settings-icon" data-settings-icon="database" aria-hidden="true"></span>跨设备同步</a>
+          <a href="#sync"><span class="settings-icon" data-settings-icon="sync" aria-hidden="true"></span>跨设备同步</a>
         </nav>
 
         <main class="settings-main">
           <header class="settings-hero">
             <span class="settings-hero-icon" id="settingsHeroIcon"></span>
             <div>
-              <p class="settings-eyebrow">Browser control room</p>
+              <p class="settings-eyebrow">偏好与同步</p>
               <h1>把常用习惯提前设好</h1>
-              <p>默认作用于当前浏览器；开启跨设备同步后，服务器允许的记忆和设置会共享。除标注需刷新生效的项目外，其余修改会立即应用。</p>
+              <p>本页设置只影响当前浏览器。安装版可在电脑和手机之间同步阅读进度。</p>
             </div>
           </header>
 
@@ -110,7 +113,7 @@
               </div>
               <div class="settings-card">
                 <button class="settings-switch-row settings-switch-button" id="confirmRecycle" type="button" role="switch" aria-checked="false">
-                  <span><b><span class="settings-icon" data-settings-icon="trash" aria-hidden="true"></span>移入回收站前确认</b><small>开启后先确认；关闭时直接回收，可通过侧栏恢复初始内容</small></span><i aria-hidden="true"></i>
+                  <span><b><span class="settings-icon" data-settings-icon="trash" aria-hidden="true"></span>移除文件前确认</b><small>仅移除演示库中的文件，电脑上的原件不受影响</small></span><i aria-hidden="true"></i>
                 </button>
               </div>
               <div class="settings-card settings-action-card settings-browser-reset">
@@ -205,7 +208,7 @@
             </div>
             <div class="settings-card">
               <label class="settings-label" for="chatNickname"><span class="settings-icon" data-settings-icon="chat" aria-hidden="true"></span>默认昵称</label>
-              <input id="chatNickname" class="settings-input" maxlength="40" placeholder="留空时使用页面默认昵称">
+              <input id="chatNickname" class="settings-input" maxlength="20" placeholder="留空时使用页面默认昵称">
             </div>
           </section>
 
@@ -220,7 +223,7 @@
           <section class="settings-section" id="data">
             <div class="settings-section-head">
               <div><span class="settings-icon settings-heading-icon" data-settings-icon="database" aria-hidden="true"></span><h2>本地数据</h2></div>
-              <p>最近访问保存在本机。收藏目录和阅读进度只有参与同步且服务器允许时才共享；图片收藏始终统一保存。</p>
+              <p>最近访问、收藏和阅读进度都保存在当前浏览器。</p>
             </div>
             <div class="settings-data-grid">
               <div class="settings-data-card"><span id="bookmarkCount">0</span><b><span class="settings-icon" data-settings-icon="bookmark" aria-hidden="true"></span>收藏目录</b><button data-clear="bookmarks"><span class="settings-icon" data-settings-icon="trash" aria-hidden="true"></span>清空收藏</button></div>
@@ -233,14 +236,14 @@
             </div>
           </section>
           <section class="settings-section" id="sync">
-            <div class="settings-section-head"><div><span class="settings-icon settings-heading-icon" data-settings-icon="database" aria-hidden="true"></span><h2>跨设备同步</h2></div><p>在手机与电脑间接着阅读。</p></div>
+            <div class="settings-section-head"><div><span class="settings-icon settings-heading-icon" data-settings-icon="sync" aria-hidden="true"></span><h2>跨设备同步</h2></div><p>此处模拟同步规则，演示数据只存在当前浏览器。</p></div>
             <div id="syncSettings">
               <div class="sync-panel settings-card sync-device-panel">
                 <div class="sync-panel-heading"><span class="settings-icon sync-panel-icon" data-settings-icon="network" aria-hidden="true"></span><div><h3>当前设备</h3><p class="sync-description">仅控制当前浏览器。</p></div><span class="sync-badge" id="syncDeviceBadge">正在连接</span></div>
                 <button id="syncParticipation" type="button" class="settings-switch-row settings-switch-button sync-toggle" role="switch" aria-checked="true" aria-label="此浏览器参与同步"><span><b>参与同步</b><small>使用服务器的同步范围</small></span><i aria-hidden="true"></i></button>
                 <div class="sync-status-box"><span class="sync-status-dot" aria-hidden="true"></span><div><p id="syncStatus" role="status">正在连接</p><p id="syncActiveRanges" class="sync-description"></p></div></div>
                 <div class="sync-actions"><button id="syncRetry" type="button" class="btn btn-outline"><span class="settings-icon" data-settings-icon="reset" aria-hidden="true"></span>重新同步</button><button id="syncMergeBookmarks" type="button" class="btn btn-outline"><span class="settings-icon" data-settings-icon="bookmark" aria-hidden="true"></span>合并收藏目录</button></div>
-                <p class="sync-footnote">关闭仅停止同步，不删除已有数据。</p>
+                <p class="sync-footnote">关闭仅停止模拟同步，保留已有数据。</p>
               </div>
               <div id="syncPolicy" class="sync-panel settings-card" hidden>
                 <div class="sync-panel-heading"><span class="settings-icon sync-panel-icon" data-settings-icon="settings" aria-hidden="true"></span><div><h3>服务器规则</h3><p class="sync-description">所有设备共用此规则。</p></div><span class="sync-badge">本机管理</span></div>
@@ -249,7 +252,7 @@
                 <div id="syncRanges" class="sync-ranges"></div>
                 <div class="sync-policy-footer"><p class="sync-footnote" id="syncPolicyHint">保存后对所有设备生效。</p><button id="syncSavePolicy" type="button" class="btn btn-primary" disabled><span class="settings-icon" data-settings-icon="check" aria-hidden="true"></span>保存设置</button></div>
               </div>
-              <p id="syncRemote" class="sync-remote-note"><span class="settings-icon" data-settings-icon="lock" aria-hidden="true"></span>同步范围由服务器设置。</p>
+              <p id="syncRemote" class="sync-remote-note"><span class="settings-icon" data-settings-icon="lock" aria-hidden="true"></span>同步范围由服务器电脑设置。</p>
             </div>
           </section>
         </main>
@@ -259,12 +262,13 @@
   <nav class="mobile-bar"></nav>
 </div>
 
-<script src="static/js/app.js?v=e339db7"></script>
-<script src="static/js/sync.js?v=e339db7"></script>
-<script src="static/js/reader-sync.js?v=e339db7"></script>
-<script src="static/js/app-shell.js?v=e339db7"></script>
-<script src="static/js/settings.js?v=e339db7"></script>
+<script src="static/js/page-bootstrap.js?v=0.3.14"></script>
+<script src="static/js/app.js?v=0.3.14"></script>
+<script src="static/js/sync.js?v=0.3.14"></script>
+<script src="static/js/reader-sync.js?v=0.3.14"></script>
+<script src="static/js/app-shell.js?v=0.3.14"></script>
+<script src="static/js/settings.js?v=0.3.14"></script>
 <script>renderShell('settings'); initSettingsPage();</script>
-<script src="static/js/sync-settings.js?v=e339db7"></script>
+<script src="static/js/sync-settings.js?v=0.3.14"></script>
 </body>
 </html>

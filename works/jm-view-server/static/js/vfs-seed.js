@@ -24,7 +24,46 @@
       "timestamp": "2026-11-14T20:01:00.000Z"
     }
   ],
+  "sampleFolder": "/海上列车 · 跨页示例",
   "nodes": {
+    "/海上列车 · 跨页示例": {
+      "type": "dir",
+      "name": "海上列车 · 跨页示例",
+      "ctime": "2026-12-12 12:00:00",
+      "mtime": "2026-12-12 12:00:00"
+    },
+    "/海上列车 · 跨页示例/01.webp": {
+      "type": "file",
+      "name": "01.webp",
+      "size": 168060,
+      "ctime": "2026-12-12 12:00:00",
+      "mtime": "2026-12-12 12:00:00",
+      "sitePath": "works/jm-view-server/static/sample/01.webp"
+    },
+    "/海上列车 · 跨页示例/02.webp": {
+      "type": "file",
+      "name": "02.webp",
+      "size": 159406,
+      "ctime": "2026-12-12 12:00:00",
+      "mtime": "2026-12-12 12:00:00",
+      "sitePath": "works/jm-view-server/static/sample/02.webp"
+    },
+    "/海上列车 · 跨页示例/03.webp": {
+      "type": "file",
+      "name": "03.webp",
+      "size": 240788,
+      "ctime": "2026-12-12 12:00:00",
+      "mtime": "2026-12-12 12:00:00",
+      "sitePath": "works/jm-view-server/static/sample/03.webp"
+    },
+    "/海上列车 · 跨页示例/04.webp": {
+      "type": "file",
+      "name": "04.webp",
+      "size": 267016,
+      "ctime": "2026-12-12 12:00:00",
+      "mtime": "2026-12-12 12:00:00",
+      "sitePath": "works/jm-view-server/static/sample/04.webp"
+    },
     "/": {
       "type": "dir",
       "name": "",

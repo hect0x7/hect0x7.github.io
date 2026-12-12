@@ -3,6 +3,7 @@
   'use strict';
 
   var VFS_KEY = 'jmv-mock-vfs-v1';
+  var CUTS_KEY = 'jmv-mock-cuts-v1';
   var FAV_KEY = 'jmv-mock-favorites-v1';
   var MSG_KEY = 'jmv-mock-messages-v1';
   var SYNC_KEY = 'jmv-mock-sync-v1';
@@ -349,6 +350,7 @@
           if (Number(parsed.version) !== targetVersion) {
             var upgraded = {
               version: targetVersion,
+              sampleFolder: seed.sampleFolder,
               defaultPath: targetDefaultPath,
               drivers: targetDrivers,
               nodes: cloneJson(seed.nodes || {})
@@ -367,6 +369,17 @@
             return upgraded;
           }
           var dirty = false;
+          // 对已使用的书库只补充一次示例，保留改名、移动和删除操作。
+          const folder = seed.sampleFolder;
+          if (folder && parsed.sampleFolder !== folder) {
+            if (!parsed.nodes[folder]) {
+              Object.keys(seed.nodes).forEach(function (path) {
+                if (path === folder || path.startsWith(folder + '/')) parsed.nodes[path] = cloneJson(seed.nodes[path]);
+              });
+            }
+            parsed.sampleFolder = folder;
+            dirty = true;
+          }
           if (JSON.stringify(parsed.drivers) !== JSON.stringify(targetDrivers)) {
             parsed.drivers = targetDrivers;
             dirty = true;
@@ -381,10 +394,16 @@
         }
       }
     } catch (e) {
-      /* ignore corrupt storage and reseed below */
+      // 写入新示例时遇到容量限制不能用初始书库覆盖旧书库。
+      if (parsed && parsed.nodes && parsed.nodes['/']) {
+        if (e.name === 'QuotaExceededError') return parsed;
+        throw e;
+      }
+      if (!(e instanceof SyntaxError)) throw e;
     }
     var fresh = {
       version: targetVersion,
+      sampleFolder: seed.sampleFolder,
       defaultPath: targetDefaultPath,
       drivers: targetDrivers,
       nodes: cloneJson(seed.nodes || {})
@@ -426,6 +445,21 @@
       return '../../' + String(node.sitePath).replace(/^\/+/, '');
     }
     return PLACEHOLDER_GIF;
+  }
+
+  // 原图 URL 的 path 只用于识别页码和收藏。展示缩略图时用干净的站内 URL 或 Blob。
+  function imageUrl(path) {
+    const key = resolveLegacyPath(path);
+    const node = loadVfs().nodes[key];
+    return node && node.type === 'file' ? buildThumbUrl(key, node) : '';
+  }
+
+  function previewUrl(image) {
+    const original = image.dataset.original || image.dataset.src;
+    if (!original) return image.src;
+    const asset = new URL(original, document.baseURI);
+    const path = asset.searchParams.get('path');
+    return path ? imageUrl(path) : asset.href;
   }
 
   function buildOriginalUrl(vpath, node) {
@@ -832,7 +866,7 @@
       if (!blobId) return;
       getBlobObjectUrl(blobId).then(function (url) {
         if (!url) return;
-        if (el.getAttribute(attr) !== url) el.setAttribute(attr, url);
+        if (el.getAttribute(attr) === val) el.setAttribute(attr, url);
       });
     });
   }
@@ -1187,7 +1221,7 @@
 
   function buildZipResponse(rawPath, originalFetch) {
     var vfs = loadVfs();
-    var target = resolveLegacyPath(safeDecode(rawPath));
+    var target = resolveLegacyPath(rawPath);
     var node = vfs.nodes[target];
     if (node && node.type === 'link') {
       var linkInfo = resolveLinkNode(vfs, target);
@@ -1427,7 +1461,7 @@
   function handleFavoritesCopy(bodyData) {
     var vfs = loadVfs();
     var destination = resolveLegacyPath(bodyData.destination || vfs.defaultPath || '/');
-    var mode = bodyData.mode || 'copy';
+    var mode = bodyData.mode || (bodyData.clear === true ? 'copy_clear' : 'copy');
     if (!ensureDirPath(vfs, destination)) {
       return jsonResponse({ status: 'error', error: '目标路径是已存在的文件，无法作为导出目录' }, 400);
     }
@@ -1447,7 +1481,7 @@
       var srcPath = resolveLegacyPath(item.path);
       var srcNode = vfs.nodes[srcPath];
       if (!srcNode || srcNode.type !== 'file') {
-        failed++;
+        skipped++;
         issues.push({ path: srcPath, error: '源文件不存在' });
         remaining.push(item);
         return;
@@ -1492,7 +1526,7 @@
     var cleared = 0;
     if (mode === 'copy_clear' || mode === 'move') {
       cleared = clearedPaths.length;
-      saveFavorites({ images: mode === 'copy_clear' ? remaining : remaining });
+      saveFavorites({ images: remaining });
     }
     return jsonResponse({
       status: 'ok',
@@ -1615,19 +1649,13 @@
       var targetPath = joinPath(targetDir, finalName);
       var blobId = 'up-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
       var mime = file.type || guessMime(finalName);
-      return putBlobRecord(blobId, file, { mime: mime, name: finalName }).then(function () {
-        vfs.nodes[targetPath] = {
-          type: 'file',
-          name: finalName,
-          size: Number(file.size) || 0,
-          ctime: ts,
-          mtime: ts,
-          blobId: blobId,
-          mime: mime
-        };
-        targetPaths.push(targetPath);
-        filenames.push(finalName);
-      });
+      // 先在本次快照里占用文件名，同一批的同名图片也能依次编号。
+      vfs.nodes[targetPath] = {
+        type: 'file', name: finalName, size: file.size, ctime: ts, mtime: ts, blobId: blobId, mime: mime
+      };
+      targetPaths.push(targetPath);
+      filenames.push(finalName);
+      return putBlobRecord(blobId, file, { mime: mime, name: finalName });
     });
     return Promise.all(tasks).then(function () {
       saveVfs(vfs);
@@ -1666,7 +1694,7 @@
     if (path === '/__jmv_missing__') return Promise.resolve(new Response('', { status: 404 }));
 
     if (path === '/api/info' && method === 'GET') {
-      return Promise.resolve(jsonResponse({ status: 'ok', version: '0.3.9', preview: true }, 200));
+      return Promise.resolve(jsonResponse({ status: 'ok', version: '0.3.14', preview: true }, 200));
     }
 
     if (path === '/api/background' && method === 'GET') {
@@ -1697,12 +1725,12 @@
     if (path.indexOf('/open/') === 0) {
       return Promise.resolve(jsonResponse({
         status: 'error',
-        error: '仅支持在服务器本机打开系统文件管理器'
+        error: '在线演示使用虚拟书库，在安装版的服务器电脑上可打开文件管理器'
       }, 400));
     }
 
-    if (path === '/view_file') {
-      var reqPath = resolveLegacyPath(safeDecode(url.searchParams.get('path') || ''));
+    if (path === '/view_file' || path === '/api/thumb') {
+      var reqPath = resolveLegacyPath(url.searchParams.get('path') || '');
       var vfs = loadVfs();
       var node = vfs.nodes[reqPath];
       if (node && node.type === 'link') {
@@ -1715,10 +1743,14 @@
       if (node.blobId) {
         return handleBlobFetch(new URL('/__jmv_blob__?id=' + encodeURIComponent(node.blobId), window.location.origin));
       }
-      return originalFetch('../../' + String(node.sitePath).replace(/^\/+/, ''));
+      return originalFetch(buildThumbUrl(reqPath, node), {signal: init && init.signal});
     }
 
     return parseRequestBody(init && init.body, init && init.headers).then(function (parsed) {
+      if (window.JmvMock.library && (path === '/api/blindbox' || path === '/api/radio/context' ||
+          path === '/api/cuts' || path.startsWith('/api/cuts/'))) {
+        return window.JmvMock.library.request(path, method, url.searchParams, parsed.data);
+      }
       if (path === '/upload_file' && method === 'POST') {
         if (parsed.type !== 'formdata') return jsonResponse({ status: 'error', error: 'Invalid upload body' }, 400);
         return handleUploadFiles(parsed.data);
@@ -1847,7 +1879,7 @@
     try {
       var resolved = new URL(reqUrl, window.location.href);
       if (resolved.origin === window.location.origin && isMockPathname(resolved.pathname)) {
-        return dispatchMockRequest(resolved.href, mergedInit, originalFetch);
+        return Promise.resolve().then(() => dispatchMockRequest(resolved.href, mergedInit, originalFetch));
       }
       if (resolved.origin === window.location.origin && !isMockPathname(resolved.pathname) && isImageName(resolved.pathname)) {
         var cleanAssetUrl = resolved.origin + resolved.pathname;
@@ -1883,6 +1915,9 @@
       removeEventListener: function (type, fn) {
         if (!listeners[type]) return;
         listeners[type] = listeners[type].filter(function (f) { return f !== fn; });
+      },
+      emitLoad: function () {
+        (listeners.load || []).forEach(function (fn) { fn(); });
       },
       emitProgress: function (loaded, total) {
         var evt = { lengthComputable: true, loaded: loaded, total: total };
@@ -1971,7 +2006,8 @@
         real.send(body);
         return;
       }
-      if (body instanceof FormData) self.upload.emitProgress(50, 100);
+      // 文件直接交给本地数据库，写入期间与安装版共用「保存中」状态。
+      if (body instanceof FormData) self.upload.emitLoad();
       dispatchMockRequest(reqUrl, { method: reqMethod, headers: headers, body: body }, originalFetch)
         .then(function (resp) {
           return resp.text().then(function (text) {
@@ -2022,9 +2058,17 @@
     }).catch(function () {});
   }
 
-  function resetDemo() {
+  async function resetDemo() {
+    const confirmed = await JmvModal.confirm({
+      title: '恢复演示书库？',
+      description: '将清除这个浏览器中添加的文件、收藏、选集、待读和演示消息。电脑上的原件不受影响。',
+      confirmText: '恢复初始内容',
+      danger: true
+    });
+    if (!confirmed) return;
     [
-      VFS_KEY, FAV_KEY, MSG_KEY, SYNC_KEY, SYNC_CLIENT_KEY, AUTH_KEY, BG_ID_KEY,
+      VFS_KEY, FAV_KEY, CUTS_KEY, 'jmv-blindbox-later', 'jmv-blindbox-recent', 'jmv-radio-recent',
+      MSG_KEY, SYNC_KEY, SYNC_CLIENT_KEY, AUTH_KEY, BG_ID_KEY,
       BOOKMARKS_KEY, 'jmv_folder_sort_prefs', RECENT_DIRS_KEY, RECENT_PATHS_KEY
     ].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) {}
@@ -2040,6 +2084,9 @@
         }
       }
     } catch (e) {}
+    ['jmv-blindbox-session', 'jmv-blindbox-origin', 'jmv-blindbox-return', 'jmv-radio-session', 'jmv-cut-error'].forEach(function (key) {
+      sessionStorage.removeItem(key);
+    });
     clearAllBlobs().then(function () {
       window.location.href = './index.html';
     });
@@ -2052,6 +2099,13 @@
 
   window.JmvMock = {
     AUTH_KEY: AUTH_KEY,
+    CUTS_KEY: CUTS_KEY,
+    jsonResponse: jsonResponse,
+    getDirectImageEntries: getDirectImageEntries,
+    imageUrl: imageUrl,
+    previewUrl: previewUrl,
+    encodeZip: encodeZip,
+    readImage: function (node) { return readNodeBytes(node, originalFetch); },
     PLACEHOLDER_GIF: PLACEHOLDER_GIF,
     ready: readyPromise,
     normalizePath: normalizePath,

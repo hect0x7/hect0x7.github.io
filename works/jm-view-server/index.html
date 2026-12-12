@@ -1,14 +1,18 @@
+<!--suppress HtmlWrongAttributeValue, HtmlUnknownAttribute, HtmlUnknownTarget, HtmlUnknownTag -->
+
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
 
 <head>
     <meta charset="UTF-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <meta http-equiv="Cache-Control" content="no-cache" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
     <title>文件浏览器 | 离线看本</title>
+    <script>(function(){try{var t=localStorage.getItem('jmv-theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
     <!-- PWA -->
     <link rel="manifest" href="static/manifest.webmanifest">
     <meta name="theme-color" content="#5b5bd6">
@@ -17,30 +21,28 @@
     <meta name="apple-mobile-web-app-title" content="看本">
     <link rel="icon" type="image/png" href="static/icons/icon-192.png">
     <link rel="apple-touch-icon" href="static/icons/icon-192.png">
-    <script>
-        // 在首帧绘制前使用与 app.js 相同的主题，避免从作品集进入时闪白。
-        (function () {
-            var saved;
-            try { saved = localStorage.getItem('jmv-theme'); } catch (e) {}
-            var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
-            document.documentElement.dataset.theme = saved || (dark ? 'dark' : 'light');
-        })();
-    </script>
-    <link rel="stylesheet" href="static/css/app.css?v=0.3.13">
-    <link rel="stylesheet" href="static/css/column-view.css?v=0.3.13">
-    <link rel="stylesheet" href="static/css/index-page.css?v=0.3.13">
-    <link rel="stylesheet" href="static/css/favorites-export.css?v=0.3.13">
-    <script src="static/js/vfs-seed.js?v=0.3.13"></script>
-    <script src="static/js/mock-backend.js?v=0.3.13"></script>
-    <script defer src="static/js/page-bootstrap.js?v=0.3.13"></script>
-    <script defer src="static/js/app.js?v=0.3.13"></script>
-    <script defer src="static/js/sync.js?v=0.3.13"></script>
-    <script defer src="static/js/app-shell.js?v=0.3.13"></script>
-    <script defer src="static/js/index.js?v=0.3.13"></script>
-    <script defer src="static/js/column-view.js?v=0.3.13"></script>
-    <script defer src="static/js/common.js?v=0.3.13"></script>
-    <script defer src="static/js/index-page.js?v=0.3.13"></script>
-    <script defer src="static/js/favorites-export.js?v=0.3.13"></script>
+    <link rel="stylesheet" href="static/css/app.css?v=0.3.14">
+    <link rel="stylesheet" href="static/css/column-view.css?v=0.3.14">
+    <link rel="stylesheet" href="static/css/index-page.css?v=0.3.14">
+    <link rel="stylesheet" href="static/css/favorites-export.css?v=0.3.14">
+    <link rel="stylesheet" href="static/css/discovery.css?v=0.3.14">
+    <link rel="stylesheet" href="static/css/blindbox.css?v=0.3.14">
+    <!-- 首页脚本并行下载、按声明顺序在 DOM 解析完成后执行；避免移动网络下
+         多个阻塞脚本串行放大延迟，并确保页面初始化优先于视口外缩略图。 -->
+    <script src="static/js/vfs-seed.js?v=0.3.14"></script>
+    <script src="static/js/mock-backend.js?v=0.3.14"></script>
+    <script src="static/js/mock-library.js?v=0.3.14"></script>
+    <script defer src="static/js/page-bootstrap.js?v=0.3.14"></script>
+    <script defer src="static/js/app.js?v=0.3.14"></script>
+    <script defer src="static/js/sync.js?v=0.3.14"></script>
+    <script defer src="static/js/app-shell.js?v=0.3.14"></script>
+    <script defer src="static/js/index.js?v=0.3.14"></script>
+    <script defer src="static/js/column-view.js?v=0.3.14"></script>
+    <script defer src="static/js/common.js?v=0.3.14"></script>
+    <script defer src="static/js/index-page.js?v=0.3.14"></script>
+    <script defer src="static/js/favorites-export.js?v=0.3.14"></script>
+    <script defer src="static/js/discovery.js?v=0.3.14"></script>
+    <script defer src="static/js/blindbox.js?v=0.3.14"></script>
 </head>
 
 <body>
@@ -56,84 +58,118 @@
             <div class="crumbs-container" style="flex: 1; min-width: 0; display: flex; align-items: center;">
                 <nav class="crumbs" id="crumbsView" onclick="enablePathEdit()" style="cursor: pointer;" title="点击可手动输入路径跳转">
                     <a href="javascript:" onclick="changeDir('/'); event.stopPropagation();" id="crumbs-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></a>
+
                     <span class="sep">/</span>
                     <span class="cur">
+
                         <span id="currentPathText" data-path="/"></span>
                     </span>
                 </nav>
-                <input type="text" id="crumbsInput" class="crumbs-input" style="display: none; max-width: 600px;" placeholder="输入路径（如 / 或 /works），按回车跳转..." onkeydown="handleCrumbsKey(event)" onblur="disablePathEdit()">
+                <input type="text" id="crumbsInput" class="crumbs-input" style="display: none; max-width: 600px;" placeholder="输入绝对路径，按回车跳转..." onkeydown="handleCrumbsKey(event)" onblur="disablePathEdit()">
             </div>
             <div class="spacer"></div>
             <!-- 可复制地址 pill -->
-            <div class="addr-pill" onclick="copyAddr(window.location.origin)" title="点击复制服务器地址">
+            <button type="button" class="addr-pill" onclick="copyAddr()" title="复制预览地址" aria-label="复制预览地址">
                 <span class="dot" id="netIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-2a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v2"/></svg></span>
-                <span id="addrText">localhost</span>
-                <span id="copyIco" style="opacity:.5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
-            </div>
+                <span id="addrText">演示书库</span>
+                <span id="copyIco" class="addr-copy-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+            </button>
         </div>
 
         <!-- 路径导航栏 -->
         <div class="path-section">
-            <div class="nav-btns">
-                <button class="btn btn-outline btn-icon" onclick="goBack()" id="btn-back" title="上级目录" aria-label="上级目录">
+            <div class="nav-btns" role="group" aria-label="目录导航">
+                <button type="button" class="btn btn-ghost btn-icon" onclick="goBack()" id="btn-back" title="上级目录" aria-label="上级目录">
                     <span id="backIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span>
                 </button>
-                <button class="btn btn-outline btn-icon" title="回到共享目录" aria-label="回到共享目录" onclick="changeDir('/')">
+                <button type="button" class="btn btn-ghost btn-icon" title="回到共享目录" aria-label="回到共享目录" onclick="changeDir('/')">
                     <span id="homeIco"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></svg></span>
                 </button>
-                <button class="btn btn-outline btn-icon" onclick="openDir(encodeURIComponent(getCurPath()), false)" title="打开当前文件夹" aria-label="打开当前文件夹">
-                    <span id="openCurIco"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17V5h6l2 2h9v3M3 17l3-6h16l-4 9H3z"/></svg></span>
-                </button>
-                <!-- 最近浏览 -->
                 <div class="recent-wrap">
-                    <button class="btn btn-outline btn-icon" id="recentBtn" onclick="toggleRecent(event)" title="最近浏览过的目录" aria-label="最近浏览过的目录">
+
+                    <button type="button" class="btn btn-ghost location-btn" id="recentBtn" onclick="toggleRecent(event)" title="位置与最近浏览"
+                            aria-label="位置与最近浏览" aria-expanded="false" aria-controls="recentPanel">
                         <span id="recentIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+                        <span id="locationLabel">位置</span>
+                        <svg class="location-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
-                    <div class="recent-panel" id="recentPanel">
+                    <div class="recent-panel" id="recentPanel" role="group" aria-label="位置与最近浏览" aria-hidden="true">
+
+                        <div class="recent-title">位置</div>
+                        <div class="drivers-row">
+
+                            <a href="javascript:" class="driver-pill" location="/">/</a>
+
+                            <a href="javascript:" class="driver-pill" location="/works">/works</a>
+
+                        </div>
+
                         <div class="recent-title">最近浏览</div>
                         <div id="recentList"></div>
                     </div>
                 </div>
+                <button type="button" class="btn btn-outline blindbox-current" id="blindboxCurrent"
+                        aria-haspopup="dialog" aria-controls="blindboxDialog" aria-expanded="false"
+                        title="从当前目录及子目录随机试读" aria-label="从当前目录抽盲盒">
+                    <span data-browser-icon="dice" aria-hidden="true"></span>抽盲盒
+                </button>
             </div>
-            <!-- 驱动器列表（由 page-bootstrap.js 注入） -->
-            <div class="drivers-row"></div>
-            <div class="spacer"></div>
-            <!-- 文件与收藏操作 -->
             <div class="browser-toolbar-actions" role="group" aria-label="文件与收藏操作">
-            <button class="btn btn-outline btn-icon" onclick="createFolder()" title="在当前目录新建文件夹" aria-label="新建文件夹">
-                <span id="mkdirIco"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3zM9 13h6M12 10v6"/></svg></span>
-            </button>
-            <!-- 多选模式 -->
-            <button class="btn btn-outline btn-icon" id="selectModeBtn" onclick="toggleSelectMode()" title="多选批量操作" aria-label="多选批量操作" aria-pressed="false">
-                <span id="selectIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
-            </button>
-            <div class="favorites-toolbar-actions" role="group" aria-label="收藏操作">
-              <a href="./favorites.html" class="btn btn-outline btn-icon" aria-label="收藏图片" title="收藏图片"><span data-favorite-icon="favoriteImages" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg></span></a>
-              <button class="btn btn-outline btn-icon" type="button" data-open-favorites-export aria-label="导出收藏图" title="导出收藏图"><span data-favorite-icon="export" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><circle cx="8" cy="10" r="1.2"/><path d="m3 17 4-4 4 4 3-3 5 5M14 10l7-7m-5 0h5v5"/></svg></span></button>
-            </div>
-            <!-- 书签 + 上传 -->
-            <button class="btn btn-outline btn-icon" onclick="toggleBookmarks()" title="收藏目录" aria-label="收藏目录">
-                <span id="starIco" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3z"/><path d="M13 10h5v7l-2.5-1.7L13 17z"/></svg></span>
-            </button>
-            <a href="./upload.html?path=%2F" class="btn btn-primary btn-icon" id="uploadLink" title="上传到当前目录" aria-label="上传到当前目录" data-jmv-upload-link>
-                <span id="uploadIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></span>
-            </a>
+                <div class="browser-menus" role="group" aria-label="文件操作与图片收藏">
+                    <div class="browser-more">
+                        <button type="button" class="btn btn-ghost toolbar-menu-btn" id="browserMoreBtn" title="更多文件操作"
+                                aria-label="更多文件操作" aria-expanded="false" aria-controls="browserMorePanel">
+                            操作<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div id="browserMorePanel" class="browser-more-panel" role="group" aria-labelledby="browserMoreBtn" hidden>
+                            <button type="button" onclick="createFolder()" title="在当前目录新建文件夹" aria-label="新建文件夹">
+                                <span id="mkdirIco"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3zM9 13h6M12 10v6"/></svg></span> 新建文件夹
+                            </button>
+                            <a href="./upload.html?path=/" id="uploadLink" title="上传到当前目录" aria-label="上传到当前目录" data-jmv-upload-link>
+                                <span id="uploadIco" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg></span> 上传到当前目录
+                            </a>
+                        </div>
+                    </div>
+                    <div class="browser-more">
+                        <button type="button" class="btn btn-ghost toolbar-menu-btn" id="browserFavoritesBtn" title="图片收藏"
+                                aria-label="图片收藏" aria-expanded="false" aria-controls="browserFavoritesPanel">
+                            收藏<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        <div id="browserFavoritesPanel" class="browser-more-panel" role="group" aria-labelledby="browserFavoritesBtn" hidden>
+                            <a href="./favorites.html" aria-label="收藏图片" title="收藏图片"><span data-favorite-icon="favoriteImages" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg></span> 收藏图片</a>
+                            <button type="button" data-open-favorites-export aria-label="导出收藏图" title="导出收藏图"><span data-favorite-icon="export" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><circle cx="8" cy="10" r="1.2"/><path d="m3 17 4-4 4 4 3-3 5 5M14 10l7-7m-5 0h5v5"/></svg></span> 导出收藏图</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="browser-shortcuts" role="group" aria-label="常用操作">
+                    <button type="button" class="btn btn-ghost btn-icon" id="selectModeBtn" onclick="toggleSelectMode()" title="多选批量操作" aria-label="多选批量操作" aria-pressed="false">
+                        <span id="selectIco" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="m8 12 3 3 5.5-6"/></svg></span>
+                    </button>
+
+                    <button type="button" class="btn btn-ghost btn-icon" id="openCurrentDirBtn" onclick="openDir(encodeURIComponent(getCurPath()), false)" title="在文件管理器中打开（仅安装版）" aria-label="在文件管理器中打开（仅安装版）">
+                        <span id="openCurIco" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17V5h6l2 2h9v3M3 17l3-6h16l-4 9H3z"/></svg></span>
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-icon" id="bookmarksBtn" onclick="toggleBookmarks()" title="收藏目录" aria-label="收藏目录" aria-expanded="false" aria-controls="bookmarks-drawer">
+                        <span id="starIco" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3z"/><path d="M13 10h5v7l-2.5-1.7L13 17z"/></svg></span>
+                    </button>
+                </div>
             </div>
         </div>
 
         <!-- 内容区 -->
         <div class="content">
             <div class="content-narrow">
-                <!-- 标题行 -->
+                <!-- 标题行：左侧标题 + 右侧视图切换（合并，消除中间空白） -->
                 <div class="page-head">
                     <div class="page-head-text">
                         <h1>文件浏览</h1>
-                        <p>浏览本地目录，含图片的文件夹可进入看本模式</p>
+                        <p>演示书库 · 上传和收藏只保存在当前浏览器</p>
                     </div>
-                    <!-- 搜索/过滤框 -->
+                    <!-- 搜索/过滤框：实时按文件名过滤当前目录 -->
                     <div class="filter-box">
                         <span class="filter-ico" id="filterIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
                         <input type="text" id="fileFilter" placeholder="过滤当前目录…" autocomplete="off" />
+                        <button type="button" class="filter-clear" id="filterClear" hidden title="清空过滤" aria-label="清空过滤"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
                     </div>
                     <div class="segmented" id="seg">
                         <button class="on" data-v="list" id="segList" title="列表视图" aria-label="列表视图" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button>
@@ -149,6 +185,7 @@
 
                 <!-- 列表视图 -->
                 <div class="list-view">
+                    <!-- 列表头：拖动分界线调整相邻两列宽度。 -->
                     <div class="file-list-header">
                         <div class="header-col" onclick="sortTable('name')" data-sort="name">文件名 <span class="sort-icon"></span>
                             <span class="col-resizer" data-col="size" title="调整文件名与大小列宽"></span></div>
@@ -160,16 +197,22 @@
                         <div>预览</div>
                     </div>
 
-                    <div class="file-list-body"></div>
+                    <!-- 文件列表体 -->
+                    <div class="file-list-body">
+
+                    </div>
+                    <!-- 过滤无匹配空态（列表视图） -->
                     <div class="filter-empty" id="filterEmptyList">没有匹配的文件或文件夹</div>
                 </div>
 
                 <!-- 网格视图 -->
                 <div class="grid-view">
+
+                    <!-- 过滤无匹配空态（网格视图） -->
                     <div class="filter-empty" id="filterEmptyGrid">没有匹配的文件或文件夹</div>
                 </div>
 
-                <!-- Finder 风格分栏视图 -->
+                <!-- Finder 风格分栏视图：目录内容由 /api/list_files 按列增量加载 -->
                 <section class="column-view" id="columnView"
                          data-initial-path="/"
                          data-root-path="/"
@@ -192,14 +235,16 @@
     <nav class="mobile-bar"></nav>
 </div>
 
-<!-- 批量操作栏 -->
-<div id="batchBar" class="batch-bar" style="display:none;">
+<!-- 批量操作栏（多选模式时显示） -->
+<div id="batchBar" class="batch-bar" aria-hidden="true">
     <span id="batchCount">已选 0 项</span>
-    <button class="btn btn-outline btn-sm" onclick="batchDownload()">打包下载</button>
-    <button class="btn btn-outline btn-sm" id="batchDeleteButton" style="color:var(--danger)" onclick="batchDelete()">批量移入回收站</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="batchSelectAll" onclick="toggleSelectAll()">全选</button>
+    <button type="button" class="btn btn-outline btn-sm" id="batchDownloadButton" onclick="batchDownload()" disabled>打包下载</button>
+    <button type="button" class="btn btn-outline btn-sm" id="batchDeleteButton" style="color:var(--danger)" onclick="batchDelete()" disabled>批量移除</button>
+    <button type="button" class="btn btn-ghost btn-sm batch-exit-btn" id="batchExitBtn" onclick="toggleSelectMode()" title="退出多选" aria-label="退出多选">退出</button>
 </div>
 
-<!-- 移动到其它目录浮层 -->
+<!-- 移动到其它目录浮层（目标从当前目录已渲染的子文件夹动态收集） -->
 <div class="move-overlay" id="moveOverlay">
     <div class="move-card">
         <div class="move-header">
@@ -213,17 +258,17 @@
     </div>
 </div>
 
-<!-- 删除确认弹窗 -->
+<!-- 删除确认弹窗（单删与批删复用） -->
 <div class="delete-confirm-overlay" id="deleteConfirmOverlay" aria-hidden="true">
     <div class="delete-confirm-card" role="alertdialog" aria-modal="true"
          aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmMessage">
         <div class="delete-confirm-icon" id="deleteConfirmIcon"></div>
-        <h3 id="deleteConfirmTitle">确认移入回收站</h3>
+        <h3 id="deleteConfirmTitle">确认移除</h3>
         <p id="deleteConfirmMessage" aria-live="polite"></p>
-        <span class="delete-confirm-warning">可通过侧栏「恢复初始内容」找回已回收项目</span>
+        <span class="delete-confirm-warning">只从当前浏览器的演示库里移除，电脑上的原件不受影响</span>
         <div class="delete-confirm-actions">
             <button class="btn btn-outline" id="deleteConfirmCancel" type="button">取消</button>
-            <button class="btn delete-confirm-danger" id="deleteConfirmSubmit" type="button">移入回收站</button>
+            <button class="btn delete-confirm-danger" id="deleteConfirmSubmit" type="button">移除</button>
         </div>
     </div>
 </div>
@@ -233,25 +278,27 @@
 
 <!-- 书签抽屉 -->
 <div class="bookmarks-backdrop" id="bookmarks-backdrop" onclick="toggleBookmarks()"></div>
-<div class="bookmarks-drawer" id="bookmarks-drawer">
+<div class="bookmarks-drawer" id="bookmarks-drawer" role="dialog" aria-modal="true" aria-label="收藏目录" aria-hidden="true" inert>
     <div class="drawer-header">
         <h2 class="drawer-title">
             <span id="drawerStarIco" aria-hidden="true"></span> 收藏目录
         </h2>
-        <button class="btn-close" onclick="toggleBookmarks()">&times;</button>
+        <button type="button" class="btn-close" id="bookmarksCloseBtn" onclick="toggleBookmarks()" aria-label="关闭收藏目录">&times;</button>
     </div>
     <div class="drawer-content">
         <button class="bookmark-add-btn" onclick="addCurrentBookmark()">
             <span id="bookmarkPlusIco" aria-hidden="true"></span> 收藏当前目录
         </button>
-        <ul class="bookmarks-list" id="bookmarks-list"></ul>
+        <ul class="bookmarks-list" id="bookmarks-list">
+            <!-- 书签由 JS 注入 -->
+        </ul>
         <div id="bookmarks-empty" class="empty-state" style="display: none;">
             还没有收藏任何文件夹
         </div>
     </div>
 </div>
 
-<!-- 隐藏表单 -->
+<!-- 隐藏表单（JS 核心依赖，不可删） -->
 <form action="./index.html" method="GET" style="display: none;" id="pathForm">
     <label>
         <input type="text" name="path" value>
@@ -267,8 +314,7 @@
     <input type="submit">
 </form>
 
-<script id="browserConfig" type="application/json">{"defaultPath":"/"}</script>
-
+<script id="browserConfig" type="application/json">{"defaultPath": "/", "revealLabel": "\u5728\u6587\u4ef6\u7ba1\u7406\u5668\u4e2d\u663e\u793a"}</script>
 <dialog class="favorites-export-dialog" id="favoritesExportDialog" aria-labelledby="favoritesExportTitle">
   <form id="copyFavoritesForm" class="favorites-export-panel">
     <header class="favorites-export-header">
@@ -281,7 +327,7 @@
     <fieldset class="favorites-export-mode"><legend>导出方式</legend>
       <label><input type="radio" name="exportMode" value="copy" checked><span><b>复制收藏</b><small>复制后保留收藏</small></span></label>
       <label><input type="radio" name="exportMode" value="copy_clear"><span><b>复制并清空收藏</b><small>保留来源文件，只清空成功记录</small></span></label>
-      <label><input type="radio" name="exportMode" value="move"><span><b>移动原图并清空收藏</b><small>复制成功后，来源原图移入回收站</small></span></label>
+      <label><input type="radio" name="exportMode" value="move"><span><b>移动原图并清空收藏</b><small>移到演示库中的新位置，原位置不再保留</small></span></label>
     </fieldset>
     <div class="favorites-export-summary"><span data-favorite-icon="favoriteImages" aria-hidden="true"></span><span id="favoritesExportCount">正在读取收藏数量…</span><a href="./favorites.html" aria-label="查看收藏" title="查看收藏"><span data-favorite-icon="book" aria-hidden="true"></span></a></div>
     <div class="favorites-export-guarantees"><span><span data-favorite-icon="check" aria-hidden="true"></span><span id="favoritesRetentionHint">保留原图和收藏</span></span><span><span data-favorite-icon="copy" aria-hidden="true"></span>同名自动加序号</span></div>
@@ -289,16 +335,146 @@
     <section class="favorites-export-destination" aria-label="目标与结果">
     <div class="favorites-export-fields">
     <label for="copyDestination">目标文件夹</label>
-    <div class="favorites-destination-input"><span data-favorite-icon="folder" aria-hidden="true"></span><input id="copyDestination" name="destination" type="text" required placeholder="输入完整文件夹路径（如 /精选画册）" aria-describedby="copyDestinationHint" autocomplete="off"><button class="btn btn-ghost btn-icon" type="button" id="useCurrentExportDirectory" title="恢复当前浏览目录" aria-label="恢复当前浏览目录"><span data-favorite-icon="arrowLeft" aria-hidden="true"></span></button></div>
-    <p id="copyDestinationHint" class="favorites-export-hint">填写目标文件夹路径，文件夹不存在时自动创建。</p>
+    <div class="favorites-destination-input"><span data-favorite-icon="folder" aria-hidden="true"></span><input id="copyDestination" name="destination" type="text" required placeholder="例如 /选图" aria-describedby="copyDestinationHint" autocomplete="off"><button class="btn btn-ghost btn-icon" type="button" id="useCurrentExportDirectory" title="恢复当前浏览目录" aria-label="恢复当前浏览目录"><span data-favorite-icon="arrowLeft" aria-hidden="true"></span></button></div>
+    <p id="copyDestinationHint" class="favorites-export-hint">填写演示库中的目录，例如 /选图。目录不存在时会自动创建。</p>
     <div class="favorites-export-placeholder"><span data-favorite-icon="export" aria-hidden="true"></span><b>原始文件，直接导出</b><p>无需打包，同名自动避让。完成后在这里查看结果。</p></div>
     </div>
     <section class="favorites-export-result" id="copyFavoritesResult" role="status" aria-live="polite" hidden></section>
     </section>
     </div>
-    <footer class="favorites-export-footer"><span>实际文件复制 · 不压缩图片</span><div class="favorites-export-footer-actions"><button class="btn btn-outline" type="button" id="favoritesEditExport" hidden><span data-favorite-icon="arrowLeft" aria-hidden="true"></span>返回设置</button><button class="btn btn-primary" type="submit" id="copyFavoritesButton"><span data-favorite-icon="export" aria-hidden="true"></span><span id="copyFavoritesButtonText">复制全部原图</span></button></div></footer>
+    <footer class="favorites-export-footer"><span>仅在演示书库内操作</span><div class="favorites-export-footer-actions"><button class="btn btn-outline" type="button" id="favoritesEditExport" hidden><span data-favorite-icon="arrowLeft" aria-hidden="true"></span>返回设置</button><button class="btn btn-primary" type="submit" id="copyFavoritesButton"><span data-favorite-icon="export" aria-hidden="true"></span><span id="copyFavoritesButtonText">复制全部原图</span></button></div></footer>
   </form>
 </dialog>
+
+<dialog id="blindboxDialog" class="discovery discovery-blindbox" aria-labelledby="blindboxTitle">
+
+  <div class="ds-screen">
+    <header class="ds-top">
+
+      <h1 id="blindboxTitle"><span data-ds-icon="dice"></span>盲盒书架</h1>
+
+  <div class="box-tools">
+    <button type="button" id="openLater" class="ds-link" aria-haspopup="dialog">
+      <span data-ds-icon="bookmark"></span><span>待读</span><b id="laterCount">0</b>
+    </button>
+    <button type="button" id="openOptions" class="ds-icon-button" aria-label="盲盒选项" title="抽取目录、重新抽取与操作说明" aria-haspopup="dialog" hidden>
+      <span data-ds-icon="more"></span>
+    </button>
+    <button type="button" class="ds-icon-button" id="closeBlindbox" title="关闭盲盒 (Esc)" aria-label="关闭盲盒" autofocus>
+      <span data-ds-icon="x"></span>
+    </button>
+  </div>
+
+    </header>
+    <div class="ds-player" id="player" hidden>
+      <div id="stage" class="ds-stage" role="group" aria-label="轻点切换试读页，左滑随机换一本，右滑加入待读">
+        <div id="artwork" class="ds-artwork"></div>
+        <div id="artState" class="ds-art-state" role="status" hidden>
+          <span id="artMessage"></span>
+          <button type="button" id="retryArt" class="btn btn-outline" hidden>重新加载</button>
+        </div>
+      </div>
+      <section class="ds-panel" aria-labelledby="bookTitle">
+
+  <div class="box-summary">
+    <div>
+      <h2 id="bookTitle" aria-live="polite"></h2>
+      <p class="box-meta"><span id="readState"></span><span id="bookSize"></span></p>
+    </div>
+    <button type="button" class="ds-link" id="saveLater" title="加入待读 (B)" aria-keyshortcuts="B">
+      <span data-ds-icon="bookmark"></span><span id="saveLabel">加入待读</span><kbd aria-hidden="true">B</kbd>
+    </button>
+  </div>
+  <div id="previewNav" role="group" aria-label="选择试读页">
+    <div class="box-preview-head" id="previewHead">
+      <span>试读页</span>
+      <button type="button" class="ds-link" id="refreshPreviews" title="随机刷新本书的四张试读图 (F)" aria-label="换四张试读图" aria-keyshortcuts="F">
+        <span data-ds-icon="sync"></span>换四张
+      </button>
+    </div>
+    <div class="box-preview-nav">
+      <button type="button" class="ds-icon-button" id="previousPreview" title="上一张试读图 (←)" aria-label="上一张试读图" aria-keyshortcuts="ArrowLeft">
+        <span data-ds-icon="arrowUp"></span>
+      </button>
+      <div class="box-strip" id="previews"></div>
+      <button type="button" class="ds-icon-button" id="nextPreview" title="下一张试读图 (→)" aria-label="下一张试读图" aria-keyshortcuts="ArrowRight">
+        <span data-ds-icon="arrowUp"></span>
+      </button>
+    </div>
+  </div>
+  <div class="ds-actions">
+    <button type="button" class="btn btn-outline" id="previousBook" title="回到上一本 (↑)" aria-keyshortcuts="ArrowUp">
+      <span data-ds-icon="arrowUp"></span>上一本
+    </button>
+    <button type="button" class="btn btn-outline" id="nextBook" title="随机换一本 (↓)" aria-keyshortcuts="ArrowDown">
+      <span data-ds-icon="dice"></span>随机换一本
+    </button>
+    <a class="btn ds-primary" id="startReading" title="从所选页开始阅读 (R)" aria-keyshortcuts="R">
+      <span data-ds-icon="book"></span><span id="readLabel">开始阅读</span><kbd aria-hidden="true">R</kbd>
+    </a>
+  </div>
+
+        <p class="ds-tips">
+          <span class="ds-touch-tip">轻点切换试读页，左滑随机换一本，右滑加入待读</span>
+          <span class="ds-key-tip"></span>
+        </p>
+      </section>
+    </div>
+    <section id="playerState" class="ds-state" role="status">
+      <span data-ds-icon="dice"></span>
+      <h2 id="stateTitle">正在抽取漫画</h2>
+      <p id="stateMessage"></p>
+      <div>
+        <button id="retry" type="button" class="btn btn-outline" hidden>重试</button>
+        <a id="stateLink" class="btn btn-primary" hidden></a>
+      </div>
+    </section>
+  </div>
+
+  <div class="jmv-toast-host" id="boxMessages" aria-live="polite"></div>
+  <dialog id="boxOptions" aria-labelledby="optionsTitle">
+    <div class="later-head">
+      <h2 id="optionsTitle">盲盒选项</h2>
+      <button type="button" id="closeOptions" class="ds-icon-button" aria-label="关闭选项">
+        <span data-ds-icon="x"></span>
+      </button>
+    </div>
+    <div class="box-options-body">
+      <h3>抽取目录</h3>
+      <a class="box-source" id="shelf" title="查看抽取目录">
+        <span data-ds-icon="folder"></span><span id="shelfTitle"></span>
+        <span data-ds-icon="chevronRight"></span>
+      </a>
+      <button type="button" class="box-refill" id="resample">
+        <span data-ds-icon="sync"></span>重新抽一批<span id="shelfCount"></span>
+      </button>
+      <h3>操作说明</h3>
+      <dl class="box-guide">
+        <div id="sampleKeys"><dt>切换试读图</dt><dd><kbd>←</kbd><kbd>→</kbd><span>或</span><span><kbd>1</kbd>–<kbd id="lastPreviewKey"></kbd></span></dd></div>
+        <div id="refreshKeys"><dt>换四张试读图</dt><dd><kbd>F</kbd></dd></div>
+        <div><dt>上一本 / 随机换一本</dt><dd><kbd>↑</kbd><kbd>↓</kbd></dd></div>
+        <div><dt>从所选页开始读</dt><dd><kbd>R</kbd></dd></div>
+        <div><dt>加入待读，留在本书</dt><dd><kbd>B</kbd></dd></div>
+      </dl>
+      <p class="box-gestures">轻点大图切换试读页，左滑随机换一本，右滑加入待读并换书。点浮窗外或按 Esc 返回文件浏览。</p>
+    </div>
+  </dialog>
+  <dialog id="laterDialog" aria-labelledby="laterHeading">
+    <div class="later-head">
+      <div>
+        <h2 id="laterHeading">我的待读</h2>
+        <p>保存在当前浏览器</p>
+      </div>
+      <button type="button" id="closeLater" class="ds-icon-button" aria-label="关闭待读">
+        <span data-ds-icon="x"></span>
+      </button>
+    </div>
+    <div class="later-list" id="laterList"></div>
+    <p class="later-status" role="status" id="laterStatus"></p>
+  </dialog>
+
+</dialog>
+
 </body>
 
 </html>

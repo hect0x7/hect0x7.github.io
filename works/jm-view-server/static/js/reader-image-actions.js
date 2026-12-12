@@ -8,10 +8,43 @@ var imageHoldStart = null;
 var suppressPageClickUntil = 0;
 var imageActionPreviousFocus = null;
 
+var imageHoldRing = null;
+
+function removeHoldRing() {
+  if (imageHoldRing) {
+    imageHoldRing.remove();
+    imageHoldRing = null;
+  }
+}
+
+function showHoldRing(x, y, durationMs) {
+  removeHoldRing();
+  if (typeof document.createElement !== 'function' || !document.body) return;
+  if (window.jmvPrefersReducedMotion && window.jmvPrefersReducedMotion()) return;
+  var ring = document.createElement('div');
+  ring.className = 'image-hold-ring';
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.left = x + 'px';
+  ring.style.top = y + 'px';
+  ring.style.setProperty('--hold-fill-ms', Math.max(180, durationMs - 140) + 'ms');
+  ring.innerHTML = '<svg viewBox="0 0 48 48"><circle class="ring-track" cx="24" cy="24" r="20"/><circle class="ring-progress" cx="24" cy="24" r="20"/></svg>';
+  document.body.appendChild(ring);
+  imageHoldRing = ring;
+}
+
+function renderFavoriteButtonLabel(button, favorite) {
+  if (typeof icon === 'function' && icon('favoriteImages')) {
+    button.innerHTML = icon('favoriteImages') + '<span>' + (favorite ? '取消收藏' : '收藏图片') + '</span>';
+  } else {
+    button.textContent = favorite ? '♥ 取消收藏' : '♡ 收藏图片';
+  }
+}
+
 function cancelImageHold() {
   clearTimeout(imageHoldTimer);
   imageHoldTimer = null;
   imageHoldStart = null;
+  removeHoldRing();
 }
 
 function closeImageActions() {
@@ -44,7 +77,7 @@ async function openImageActions(image) {
   imageActionTarget = image;
   if (!imageActions.classList.contains('show')) imageActionPreviousFocus = document.activeElement;
   suppressPageClickUntil = Date.now() + 700;
-  document.getElementById('imageActionPreview').src = image.getAttribute('data-original') || image.getAttribute('data-src') || image.src;
+  document.getElementById('imageActionPreview').src = JmvMock.previewUrl(image);
   var index = imageActionPageIndex(image);
   document.getElementById('imageActionTitle').textContent = '第 ' + (index + 1) + ' 页 · 图片操作';
   syncImageActionInsert();
@@ -66,7 +99,7 @@ async function openImageActions(image) {
     var state = await JmvFavorites.read(image);
     if (version !== imageActionVersion) return;
     favoriteButton.dataset.favorite = state.favorite ? '1' : '0';
-    favoriteButton.textContent = state.favorite ? '♥ 取消收藏' : '♡ 收藏图片';
+    renderFavoriteButtonLabel(favoriteButton, state.favorite);
     favoriteButton.disabled = false;
   } catch (error) {
     if (version !== imageActionVersion) return;
@@ -81,12 +114,18 @@ stream.addEventListener('pointerdown', function(event) {
   var image = event.target.closest ? event.target.closest('.page-img') : null;
   if (!image || (event.pointerType === 'mouse' && event.button !== 0)) return;
   cancelImageHold();
+  var holdMs = event.pointerType === 'mouse' ? 520 : 650;
   imageHoldStart = {x: event.clientX, y: event.clientY, pointerId: event.pointerId};
   imageHoldTimer = setTimeout(function() {
     clearTimeout(pageClickTimer);
+    removeHoldRing();
+    if (event.pointerType === 'touch' && navigator && typeof navigator.vibrate === 'function') {
+      try { navigator.vibrate(12); } catch (err) {}
+    }
     openImageActions(image);
     imageHoldTimer = null;
-  }, event.pointerType === 'mouse' ? 520 : 650);
+  }, holdMs);
+  showHoldRing(event.clientX, event.clientY, holdMs);
 });
 window.addEventListener('pointermove', function(event) {
   if (imageHoldStart && event.pointerId === imageHoldStart.pointerId && Math.hypot(event.clientX - imageHoldStart.x, event.clientY - imageHoldStart.y) > 10) cancelImageHold();
@@ -95,11 +134,15 @@ function endImageHold(event) { if (imageHoldStart && event.pointerId === imageHo
 window.addEventListener('pointerup', endImageHold, true);
 window.addEventListener('pointercancel', endImageHold, true);
 window.addEventListener('blur', cancelImageHold);
-window.addEventListener('scroll', cancelImageHold, {passive: true});
+window.addEventListener('scroll', cancelImageHold, {passive: true, capture: true});
 window.addEventListener('jmv:reader-image-replaced', function(event) {
   cancelImageHold();
   if (imageActionTarget === event.detail.previous) imageActionTarget = event.detail.image;
 });
+// 长按后松手，触屏浏览器可能把合成点击发给刚出现的遮罩或操作按钮。
+stream.addEventListener('touchend', function(event) {
+  if (event.cancelable && imageActions.classList.contains('show')) event.preventDefault();
+}, {passive: false});
 stream.addEventListener('contextmenu', function(event) { if (event.target.closest && event.target.closest('.page-img')) event.preventDefault(); });
 stream.addEventListener('dragstart', function(event) { if (event.target.closest && event.target.closest('.page-img')) event.preventDefault(); });
 
@@ -138,7 +181,12 @@ document.getElementById('imageActionFavorite').addEventListener('click', async f
     var favorite = await JmvFavorites.set(image, wanted);
     if (version !== imageActionVersion) return;
     this.dataset.favorite = favorite ? '1' : '0';
-    this.textContent = favorite ? '♥ 取消收藏' : '♡ 收藏图片';
+    renderFavoriteButtonLabel(this, favorite);
+    if (favorite && this.classList) {
+      this.classList.remove('is-popped');
+      void this.offsetWidth;
+      this.classList.add('is-popped');
+    }
     document.getElementById('imageActionStatus').textContent = favorite ? '图片已收藏' : '已取消收藏';
   } catch (error) {
     if (version === imageActionVersion) document.getElementById('imageActionStatus').textContent = error.message;

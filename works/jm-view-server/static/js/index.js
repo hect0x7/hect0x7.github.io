@@ -159,8 +159,6 @@ function openJmView(filename, _fileType) {
 function getCurPath() {
     const el = document.getElementById('currentPathText');
     if (!el) return '';
-    // Prefer data-path attribute which preserves spaces/raw values
-    // Fallback to innerText (though innerText collapses spaces)
     return el.getAttribute('data-path') || el.innerText.trim();
 }
 
@@ -171,7 +169,6 @@ function goBack() {
     }
     let curPath = getCurPath();
     let backPath = curPath + '/..';
-    console.log(`go back -> ${backPath}`);
     changeDir(backPath);
 }
 
@@ -186,31 +183,34 @@ window.addEventListener('DOMContentLoaded', function () {
     // 初始化并应用单文件夹维度的排序记忆
     initFolderSort();
 
-    // UI Elements
     const backToTopBtn = document.getElementById('to-top');
     const driverLinks = document.querySelectorAll('.driver-pill');
     const pathFormInput = document.querySelector('#pathForm input[type="text"]');
     const resultSubmitBtn = document.querySelector('#pathForm input[type="submit"]');
-
-    // Select directory links based on the new HTML structure
-    // We look for .file-link inside items marked as folders
     const dirLinks = document.querySelectorAll('.file-item[data-type="dir"] .file-link');
 
-    // Scroll Logic for Back-to-Top button
-    window.addEventListener('scroll', function () {
-        if (window.pageYOffset > 300) {
-            backToTopBtn.classList.add('visible');
-        } else {
-            backToTopBtn.classList.remove('visible');
-        }
-    });
+    // 回到顶部：监听真正滚动容器 .content（兼容回退 window）
+    const scrollHost = document.querySelector('.content');
+    function updateBackToTop() {
+        if (!backToTopBtn) return;
+        const offset = scrollHost ? scrollHost.scrollTop : window.pageYOffset;
+        backToTopBtn.classList.toggle('visible', offset > 300);
+    }
+    if (scrollHost) scrollHost.addEventListener('scroll', updateBackToTop, { passive: true });
+    window.addEventListener('scroll', updateBackToTop, { passive: true });
+    updateBackToTop();
 
     if (backToTopBtn) {
+        backToTopBtn.setAttribute('role', 'button');
+        backToTopBtn.setAttribute('aria-label', '回到顶部');
+        backToTopBtn.setAttribute('title', '回到顶部');
         backToTopBtn.addEventListener('click', function () {
-            window.scrollTo({
-                top: 0,
-                behavior: 'smooth',
-            });
+            const behavior = (window.jmvPrefersReducedMotion && window.jmvPrefersReducedMotion()) ? 'auto' : 'smooth';
+            if (scrollHost && scrollHost.scrollTop > 0) {
+                scrollHost.scrollTo({ top: 0, behavior: behavior });
+            } else {
+                window.scrollTo({ top: 0, behavior: behavior });
+            }
         });
     }
 
@@ -239,11 +239,9 @@ window.addEventListener('DOMContentLoaded', function () {
         link.addEventListener('click', whenClickDir);
     });
 
-    // Disable "Back" button if at root (roughly determined by path length)
+    // Disable "Back" button if at root
     const btnBack = document.getElementById('btn-back');
     if (btnBack) {
-        // Windows root paths are short (e.g., C:\), Linux roots are purely slash /
-        // The original logic checked length <= 3. We'll keep that heuristic.
         if (getCurPath().length <= 3) {
             btnBack.disabled = true;
             btnBack.style.opacity = '0.5';
@@ -251,104 +249,132 @@ window.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Preview Image Interaction (独立 fixed 浮层展示大图，避免文档流缩放改变容器尺寸引起页面抖动)
-    const previewImages = document.querySelectorAll('.preview-img');
-    let previewPop = document.getElementById('jmvPreviewPop');
-    if (!previewPop) {
-        previewPop = document.createElement('div');
-        previewPop.className = 'preview-pop';
-        previewPop.id = 'jmvPreviewPop';
-        previewPop.setAttribute('aria-hidden', 'true');
-        previewPop.innerHTML = '<img class="preview-pop-img" alt="">';
-        document.body.appendChild(previewPop);
+    // 仅桌面精确指针启用悬停预览，避免触屏误触闪烁。
+    const canHoverPreview = !window.matchMedia || window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const previewImages = canHoverPreview ? document.querySelectorAll('.preview-img') : [];
+
+    function applyDynamicOrigin(img) {
+        const rect = img.parentElement.getBoundingClientRect();
+        const parent = img.closest('.content') || document.body;
+        const parentRect = parent.getBoundingClientRect();
+        // 从未放大的预览列测量，避免连续点击时把过渡中的尺寸当成原尺寸。
+        const height = img.offsetHeight;
+        const width = img.offsetWidth;
+        if (!width || !height) return;
+        const available = Math.min(480, parentRect.height - 12);
+        const zoom = Math.max(1, Math.min(available / height, (rect.left + width - parentRect.left - 6) / width));
+        const extra = height * (zoom - 1);
+        const above = rect.top - parentRect.top - 6;
+        const below = parentRect.bottom - rect.bottom - 6;
+        const up = Math.max(0, Math.min(above, Math.max(extra / 2, extra - below)));
+        img.style.transformOrigin = 'right ' + (extra ? up / extra * 100 : 50) + '%';
+        img.style.setProperty('--preview-zoom', zoom);
     }
-    const previewPopImg = previewPop.querySelector('.preview-pop-img');
-    let activePreviewImg = null;
-
-    function showPreview(img) {
-        if (window.innerWidth <= 860) return;
-        const src = img.currentSrc || img.getAttribute('src') || img.dataset.thumbSrc || '';
-        if (!src) return;
-        if (previewPopImg.getAttribute('src') !== src) {
-            previewPopImg.setAttribute('src', src);
-        }
-        const popW = Math.min(360, window.innerWidth - 96);
-        const popH = Math.min(480, window.innerHeight - 32);
-        const rect = img.getBoundingClientRect();
-        const left = Math.max(12, Math.round(rect.left - popW - 10));
-        const idealTop = rect.top + rect.height / 2 - popH / 2;
-        const top = Math.round(Math.max(16, Math.min(window.innerHeight - popH - 16, idealTop)));
-        const originY = Math.round(rect.top + rect.height / 2 - top);
-
-        previewPop.style.left = left + 'px';
-        previewPop.style.top = top + 'px';
-        previewPop.style.transformOrigin = 'right ' + originY + 'px';
-
-        if (activePreviewImg && activePreviewImg !== img) {
-            activePreviewImg.classList.remove('is-previewing');
-        }
-        activePreviewImg = img;
-        img.classList.add('is-previewing');
-        previewPop.classList.add('open');
-    }
-
-    function hidePreview() {
-        previewPop.classList.remove('open');
-        if (activePreviewImg) {
-            activePreviewImg.classList.remove('is-previewing');
-            activePreviewImg = null;
-        }
-    }
-
-    const contentScroller = document.querySelector('.content');
-    if (contentScroller) {
-        contentScroller.addEventListener('scroll', hidePreview, { passive: true });
-    }
-    window.addEventListener('resize', hidePreview);
-    window.addEventListener('blur', hidePreview);
 
     previewImages.forEach(img => {
         img.addEventListener('click', function (e) {
             e.stopPropagation();
-
-            // If already previewing, close and suppress hover until mouse leaves.
-            if (activePreviewImg === this && previewPop.classList.contains('open')) {
-                hidePreview();
+            if (this.classList.contains('expanded')) {
+                this.classList.remove('expanded');
                 this.dataset.forceClose = 'true';
             } else {
+                applyDynamicOrigin(this);
+                this.classList.add('expanded');
                 this.dataset.forceClose = 'false';
-                showPreview(this);
             }
         });
 
         img.addEventListener('mouseenter', function () {
             if (this.dataset.forceClose !== 'true') {
-                showPreview(this);
+                applyDynamicOrigin(this);
+                this.classList.add('expanded');
             }
         });
 
         img.addEventListener('mouseleave', function () {
-            hidePreview();
+            this.classList.remove('expanded');
             this.dataset.forceClose = 'false';
         });
     });
 });
+
 /* --- Bookmarks Logic --- */
 const BOOKMARKS_KEY = 'plugin_jm_bookmarks';
+let bookmarksOpener = null;
+let bookmarkAddTimer = null;
+
+function canonicalBookmarkPath(path) {
+    if (window.JmvSync && typeof window.JmvSync.canonicalPath === 'function') {
+        return window.JmvSync.canonicalPath(path);
+    }
+    const value = String(path || '').replace(/\\/g, '/');
+    const isWindows = /^[a-z]:\//i.test(value) || /^\/\/[^/]+\/[^/]+/.test(value);
+    const drive = /^[a-z]:\//i.test(value) ? value.slice(0, 3) : '';
+    const unc = !drive && isWindows ? value.match(/^\/\/[^/]+\/[^/]+/)[0] : '';
+    const root = drive || unc || (value.charAt(0) === '/' ? '/' : '');
+    const remainder = value.slice(root.length);
+    const parts = [];
+    remainder.split('/').forEach(part => {
+        if (!part || part === '.') return;
+        if (part === '..') { if (parts.length) parts.pop(); return; }
+        parts.push(part);
+    });
+    const normalized = root + (unc && (parts.length || remainder) ? '/' : '') + parts.join('/');
+    return isWindows ? normalized.toLowerCase() : normalized;
+}
+
+function syncBookmarkAddButton() {
+    const btn = document.querySelector('.bookmark-add-btn');
+    if (!btn) return;
+    const path = getCurPath();
+    const canon = path ? canonicalBookmarkPath(path) : '';
+    const exists = !!canon && getBookmarks().some(b => canonicalBookmarkPath(b.path) === canon);
+    btn.classList.toggle('is-saved', exists);
+    btn.innerHTML = exists
+        ? icon('check') + ' 当前目录已收藏'
+        : '<span id="bookmarkPlusIco" aria-hidden="true">' + icon('folderPlus') + '</span> 收藏当前目录';
+}
+
+function closeBookmarks(restoreFocus) {
+    const backdrop = document.getElementById('bookmarks-backdrop');
+    const drawer = document.getElementById('bookmarks-drawer');
+    const trigger = document.getElementById('bookmarksBtn');
+    if (!drawer || !drawer.classList.contains('open')) return;
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    drawer.inert = true;
+    if (backdrop) backdrop.classList.remove('open');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && bookmarksOpener && bookmarksOpener.isConnected && bookmarksOpener.focus) {
+        bookmarksOpener.focus({ preventScroll: true });
+    }
+    bookmarksOpener = null;
+}
 
 function toggleBookmarks() {
     const backdrop = document.getElementById('bookmarks-backdrop');
     const drawer = document.getElementById('bookmarks-drawer');
+    const trigger = document.getElementById('bookmarksBtn');
+    if (!drawer) return;
 
     if (drawer.classList.contains('open')) {
-        drawer.classList.remove('open');
-        backdrop.classList.remove('open');
+        closeBookmarks(true);
     } else {
+        bookmarksOpener = document.activeElement;
         renderBookmarks();
+        drawer.inert = false;
+        drawer.setAttribute('aria-hidden', 'false');
         drawer.classList.add('open');
-        backdrop.classList.add('open');
+        if (backdrop) backdrop.classList.add('open');
+        if (trigger) trigger.setAttribute('aria-expanded', 'true');
+        const closeBtn = document.getElementById('bookmarksCloseBtn');
+        if (closeBtn) closeBtn.focus({ preventScroll: true });
     }
 }
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeBookmarks(true);
+});
 
 function getBookmarks() {
     const stored = localStorage.getItem(BOOKMARKS_KEY);
@@ -380,10 +406,11 @@ function addCurrentBookmark() {
     if (!path) return;
 
     const bookmarks = getBookmarks();
-    // Check if already exists
-    const exists = bookmarks.some(b => b.path === path);
+    const canon = canonicalBookmarkPath(path);
+    const exists = bookmarks.some(b => canonicalBookmarkPath(b.path) === canon);
     if (exists) {
-        alert('当前目录已在收藏夹中！');
+        if (window.toast) toast('当前目录已在收藏目录中', 'default');
+        syncBookmarkAddButton();
         return;
     }
 
@@ -394,21 +421,39 @@ function addCurrentBookmark() {
 
     saveBookmarks(bookmarks);
 
-    // Suggestion: show a toast or feedback here
+    if (window.toast) toast('已添加到收藏目录', 'success');
     const btn = document.querySelector('.bookmark-add-btn');
-    const originalText = btn.innerHTML;
-    btn.innerHTML = icon('check') + ' 已收藏';
-    setTimeout(() => {
-        btn.innerHTML = originalText;
-    }, 2000);
+    if (btn) {
+        if (bookmarkAddTimer) clearTimeout(bookmarkAddTimer);
+        btn.classList.add('is-saved');
+        btn.innerHTML = icon('check') + ' 已收藏';
+        bookmarkAddTimer = setTimeout(() => {
+            bookmarkAddTimer = null;
+            syncBookmarkAddButton();
+        }, 1600);
+    }
 }
 
 function deleteBookmark(index) {
-    if (!confirm('确定要删除这个收藏吗？')) return;
-
     const bookmarks = getBookmarks();
+    if (index < 0 || index >= bookmarks.length) return;
+    const removed = bookmarks[index];
     bookmarks.splice(index, 1);
     saveBookmarks(bookmarks);
+    if (window.toast) {
+        toast('已移除收藏目录', 'default', {
+            actionLabel: '撤销',
+            onAction: function () {
+                const current = getBookmarks();
+                const removedCanon = canonicalBookmarkPath(removed.path);
+                if (!current.some(b => canonicalBookmarkPath(b.path) === removedCanon)) {
+                    current.splice(Math.min(index, current.length), 0, removed);
+                    saveBookmarks(current);
+                    toast('已恢复收藏目录', 'success');
+                }
+            }
+        });
+    }
 }
 
 function formatTime(isoString) {
@@ -420,6 +465,7 @@ function renderBookmarks() {
     const list = document.getElementById('bookmarks-list');
     const emptyState = document.getElementById('bookmarks-empty');
     const bookmarks = getBookmarks();
+    syncBookmarkAddButton();
     if (!list || !emptyState) return;
     list.innerHTML = '';
 
@@ -442,11 +488,10 @@ function renderBookmarks() {
         timeLabel.className = 'bookmark-time'; timeLabel.textContent = formatTime(b.timestamp);
         link.append(pathLabel, timeLabel);
         const removeButton = document.createElement('button');
-        removeButton.className = 'bookmark-delete'; removeButton.title = '删除'; removeButton.setAttribute('aria-label', '删除收藏目录');
+        removeButton.type = 'button';
+        removeButton.className = 'bookmark-delete'; removeButton.title = '移除'; removeButton.setAttribute('aria-label', '移除收藏目录');
         removeButton.innerHTML = icon('x'); removeButton.addEventListener('click', () => deleteBookmark(index));
         li.append(link, removeButton);
         list.appendChild(li);
     });
 }
-
-// Initial render check? No, only when opened.

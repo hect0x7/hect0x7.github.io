@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>名场面电台 · 看本</title>
+  <link rel="manifest" href="static/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" type="image/png" href="static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="static/icons/icon-192.png">
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('jmv-theme');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/discovery.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/radio.css?v=0.3.14">
+
+  <script src="static/js/vfs-seed.js?v=0.3.14"></script>
+  <script src="static/js/mock-backend.js?v=0.3.14"></script>
+  <script src="static/js/mock-library.js?v=0.3.14"></script>
+  <script defer src="static/js/page-bootstrap.js?v=0.3.14"></script>
+  <script defer src="static/js/app.js?v=0.3.14"></script>
+  <script defer src="static/js/discovery.js?v=0.3.14"></script>
+
+  <script defer src="static/js/radio.js?v=0.3.14"></script>
+</head>
+<body class="discovery discovery-radio">
+
+  <div class="ds-screen">
+    <header class="ds-top">
+
+      <a class="ds-back ds-link" href="./favorites.html" aria-label="返回收藏图片">
+        <span data-ds-icon="chevronRight" class="ds-left"></span><span>收藏图片</span>
+      </a>
+      <h1><span data-ds-icon="radio"></span>名场面电台</h1>
+
+  <div class="radio-tools">
+    <span data-demo-theme></span>
+    <button type="button" id="radioFocus" class="ds-icon-button" title="只看画面 (F)" aria-label="只看画面" aria-pressed="false" hidden>
+      <span data-ds-icon="fullscreen"></span>
+    </button>
+  </div>
+
+    </header>
+    <div class="ds-player" id="player" hidden>
+      <div id="stage" class="ds-stage" role="group" aria-label="上下滑动换收藏 · 左右翻页 · 轻点看大图">
+        <div id="artwork" class="ds-artwork"></div>
+        <div id="artState" class="ds-art-state" role="status" hidden>
+          <span id="artMessage"></span>
+          <button type="button" id="retryArt" class="btn btn-outline" hidden>重新加载</button>
+        </div>
+      </div>
+      <section class="ds-panel" aria-labelledby="bookTitle">
+
+  <div class="radio-meta">
+    <span class="radio-wave" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </span>
+    <span id="radioCount"></span>
+    <time id="radioDate"></time>
+  </div>
+  <h2 id="bookTitle" aria-live="polite"></h2>
+  <div class="radio-context">
+    <div class="radio-pages" role="group" aria-label="翻原本">
+      <button type="button" id="pagePrev" class="ds-icon-button" title="上一页 (←)" aria-label="上一页">
+        <span data-ds-icon="chevronRight" class="ds-left"></span>
+      </button>
+      <span class="radio-page-number" aria-live="polite">
+        第 <b id="pageNo"></b> / <span id="pageTotal"></span> 页
+      </span>
+      <button type="button" id="pageNext" class="ds-icon-button" title="下一页 (→)" aria-label="下一页">
+        <span data-ds-icon="chevronRight"></span>
+      </button>
+    </div>
+    <button type="button" id="radioOrigin" class="radio-origin" title="回到收藏页">
+      <span data-ds-icon="favoriteImages"></span><span id="originText">收藏页</span>
+    </button>
+  </div>
+  <div class="ds-actions">
+    <a id="startReading" class="btn ds-primary"><span data-ds-icon="book"></span>从这里看</a>
+  </div>
+  <div class="radio-nav" role="group" aria-label="切换收藏">
+    <button type="button" id="radioPrev" class="btn" title="上一张收藏 (↑)">
+      <span data-ds-icon="arrowUp"></span>上一张
+    </button>
+    <button type="button" id="radioNext" class="btn" title="下一张收藏 (↓)">
+      <span data-ds-icon="arrowDown"></span>下一张
+    </button>
+  </div>
+
+        <p class="ds-tips">
+          <span class="ds-touch-tip">上下滑动换收藏 · 左右翻页 · 轻点看大图</span>
+          <span class="ds-key-tip">
+  <kbd>↑</kbd><kbd>↓</kbd> 换收藏　<kbd>←</kbd><kbd>→</kbd> 翻原本　<kbd>F</kbd> 看大图
+</span>
+        </p>
+      </section>
+    </div>
+    <section id="playerState" class="ds-state" role="status">
+      <span data-ds-icon="radio"></span>
+      <h2 id="stateTitle">正在调取收藏</h2>
+      <p id="stateMessage"></p>
+      <div>
+        <button id="retry" type="button" class="btn btn-outline" hidden>重试</button>
+        <a id="stateLink" class="btn btn-primary" hidden></a>
+      </div>
+    </section>
+  </div>
+
+</body>
+</html>

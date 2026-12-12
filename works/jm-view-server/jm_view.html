@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <meta name="color-scheme" content="light dark" />
-  <title>看本 · 预览</title>
+  <title>看本 · </title>
   <!-- PWA -->
   <link rel="manifest" href="static/manifest.webmanifest">
   <meta name="theme-color" content="#0b0c11">
@@ -27,15 +27,17 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="static/css/app.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/reader-base.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/reader-modes.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/reader-toolbar.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/reader-contact-sheet.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/reader-extras.css?v=e339db7">
-  <link rel="stylesheet" href="static/css/reader-image-actions.css?v=e339db7">
-  <script src="static/js/vfs-seed.js?v=e339db7"></script>
-  <script src="static/js/mock-backend.js?v=e339db7"></script>
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-base.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-modes.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-toolbar.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-contact-sheet.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-extras.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-image-actions.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/reader-proof.css?v=0.3.14">
+  <script src="static/js/vfs-seed.js?v=0.3.14"></script>
+  <script src="static/js/mock-backend.js?v=0.3.14"></script>
+  <script src="static/js/mock-library.js?v=0.3.14"></script>
 </head>
 <body>
 
@@ -43,11 +45,13 @@
 <div id="Comic_Top_Nav" style="display:none"></div>
 
 <!-- 顶部悬浮栏 -->
+
 <div class="reader-top">
-  <a href="./index.html" class="r-btn" title="原路返回" id="backBtn"></a>
-  <div class="reader-title"><b title="/">/</b></div>
-  <span class="r-progress" id="topProg">-- / --</span>
+
+  <a href="./index.html?path=/" class="r-btn" title="原路返回" aria-label="原路返回" id="backBtn" data-reader-back></a>
+  <div class="reader-title"><b title=""></b></div>
   <a class="portfolio-pill" href="../../" data-portfolio-home title="返回作品集主页" aria-label="返回作品集主页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span><span class="portfolio-pill-full">返回</span>作品集</span></a>
+  <span class="r-progress" id="topProg">-- / --</span>
 </div>
 
 <div class="reader-double-banner" id="doubleWideBanner" role="status" aria-live="polite" hidden>
@@ -63,9 +67,11 @@
 </div>
 
 <!-- 图片流 -->
-<div class="stream" id="stream"></div>
+<div class="stream" id="stream">
 
-<!-- 右侧阅读工具抽屉 -->
+</div>
+
+<!-- 右侧阅读工具抽屉：桌面端悬停展开，移动端点击把手展开。 -->
 <div class="r-tools" aria-label="阅读工具栏">
   <button class="reader-tools-handle" id="toolsHandle" type="button" aria-label="展开阅读工具栏" aria-expanded="false" aria-pressed="false">
     <span class="reader-tools-pin" aria-hidden="true">
@@ -76,11 +82,13 @@
   </button>
   <!-- 跳页浮窗 -->
   <div class="jump-pop" id="jumpPop">
-    <select id="jumpSelect"></select>
+    <select id="jumpSelect">
+
+    </select>
   </div>
   <!-- 更多功能浮窗 -->
   <div class="more-pop" id="morePop">
-    <div class="more-pop-head"><b>阅读设置</b><span>Reader controls</span></div>
+    <div class="more-pop-head"><b>阅读设置</b><span>面板与显示</span></div>
     <div class="reader-wide-layout-control" id="doubleWideControl" hidden aria-label="宽幅横图排版">
       <span class="reader-wide-layout-label">宽幅横图</span>
       <div class="reader-wide-layout-seg">
@@ -88,19 +96,18 @@
         <button id="wideModePair" type="button" title="宽幅横图强制两张左右并排展示">双栏并排</button>
       </div>
     </div>
-    <button id="tHead" title="顶部栏开关" data-tip="顶部栏"></button>
-    <button id="tProg" title="进度条开关" data-tip="进度条"></button>
-    <button id="tEye" title="护眼滤镜" data-tip="护眼模式"></button>
-
-    <button id="tAutoNext" title="自动连播下本" data-tip="自动连播"></button>
-    <button id="tFull" title="全屏阅读" data-tip="全屏阅读" aria-pressed="false"></button>
-    <button id="tHelp" title="快捷键帮助" data-tip="快捷键帮助" aria-label="快捷键帮助">?</button>
+    <button id="tHead" type="button" data-tip="顶部栏" aria-label="顶部栏开关" aria-pressed="false"></button>
+    <button id="tProg" type="button" data-tip="进度条" aria-label="进度条开关" aria-pressed="true"></button>
+    <button id="tEye" type="button" data-tip="护眼模式" aria-label="护眼模式" aria-pressed="false"></button>
+    <button id="tAutoNext" type="button" data-tip="自动连播" aria-label="自动连播下本" aria-pressed="false"></button>
+    <button type="button" id="tFull" title="全屏阅读" data-tip="全屏阅读" aria-pressed="false"></button>
+    <button id="tHelp" type="button" data-tip="快捷键帮助" aria-label="快捷键帮助">?</button>
   </div>
   <div class="reader-tools-main">
-    <a id="gotop" href="javascript:void(0)" title="回到顶部" data-tip="回到顶部"></a>
-    <a id="gobottom" href="javascript:void(0)" title="跳到最后" data-tip="跳到最后"></a>
-    <a id="tJump" href="javascript:void(0)" title="跳转页码" data-tip="跳转页码"></a>
-    <button id="tGrid" type="button" title="缩略图总览" data-tip="缩略图总览" aria-label="打开缩略图总览" aria-haspopup="dialog" aria-controls="readerGridOverlay">
+    <a id="gotop" href="javascript:void(0)" data-tip="回到顶部" aria-label="回到顶部"></a>
+    <a id="gobottom" href="javascript:void(0)" data-tip="跳到最后" aria-label="跳到最后"></a>
+    <a id="tJump" href="javascript:void(0)" data-tip="跳转页码" aria-label="跳转页码"></a>
+    <button id="tGrid" type="button" data-tip="缩略图总览" aria-label="打开缩略图总览" aria-haspopup="dialog" aria-controls="readerGridOverlay">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3.5" y="3.5" width="6.5" height="7" rx="1"/><rect x="14" y="3.5" width="6.5" height="7" rx="1"/>
         <rect x="3.5" y="13.5" width="6.5" height="7" rx="1"/><rect x="14" y="13.5" width="6.5" height="7" rx="1"/>
@@ -150,17 +157,18 @@
       </div>
     </div>
     <span class="reader-tool-divider" aria-hidden="true"></span>
-    <a id="loadAll" href="javascript:void(0)" title="加载全部" data-tip="加载全部"></a>
-    <button id="tOpenFolder" type="button" title="打开当前文件夹" data-tip="打开当前文件夹" aria-label="打开当前文件夹"></button>
-    <a href="./index.html" title="原路返回" data-tip="原路返回"></a>
+    <a id="loadAll" href="javascript:void(0)" data-tip="加载全部" aria-label="加载全部"></a>
+
+    <button id="tOpenFolder" type="button" data-tip="打开当前文件夹" aria-label="打开当前文件夹"></button>
     <a href="../../" id="tPortfolio" title="返回作品集" data-tip="返回作品集" aria-label="返回作品集主页">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
         <rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
       </svg>
     </a>
-    <a href="https://18comic.vip/search/photos?main_tag=0&search_query=" title="搜原本" data-tip="搜原本" target="_blank" rel="noopener"></a>
-    <button id="tMore" title="更多功能" data-tip="阅读设置"></button>
+    <a href="./index.html?path=/" data-tip="原路返回" aria-label="原路返回" data-reader-back></a>
+    <a href="https://18comic.vip/search/photos?main_tag=0&search_query=" data-tip="搜原本" aria-label="搜原本" target="_blank" rel="noopener noreferrer"></a>
+    <button id="tMore" type="button" data-tip="阅读设置" aria-label="阅读设置" aria-expanded="false"></button>
   </div>
 </div>
 
@@ -170,45 +178,66 @@
   <section class="reader-grid-sheet" aria-label="漫画缩略图总览">
     <header class="reader-grid-head">
       <div class="reader-grid-heading">
-        <span class="reader-grid-kicker">Contact sheet</span>
-        <h2 id="readerGridTitle">缩略图总览</h2>
-        <p id="readerGridDescription">拖动卡片把手调整页面顺序，悬停或触屏操作可插入空白页对齐双页。</p>
+        <h2 id="readerGridTitle">缩略图<span>总览</span></h2>
+        <span class="reader-grid-stats" id="readerGridStats">共 0 页</span>
+        <p id="readerGridDescription" hidden>点缩略图跳页，拖动调整顺序，悬停或触屏操作可插入空白页。更多操作中可以切换阅读方向、倒序或恢复默认。</p>
       </div>
       <div class="reader-grid-toolbar">
-        <span class="reader-grid-stats" id="readerGridStats">共 0 页</span>
-        <div class="reader-grid-dir-control" id="readerGridDirControl" aria-label="双页排版方向" title="双页排版方向">
-          <button type="button" id="dirLtr" class="reader-grid-dir-btn active" data-reader-direction="ltr" aria-pressed="true" title="常规排版（从左向右）">从左向右</button>
-          <button type="button" id="dirRtl" class="reader-grid-dir-btn" data-reader-direction="rtl" aria-pressed="false" title="日漫标准排版（从右向左）">从右向左</button>
+        <button type="button" id="readerGridDoublePreview" class="reader-grid-toolbar-btn" title="切换缩略图双页对开排版预览" aria-pressed="false" aria-label="双页预览">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="8" height="16" rx="2"/><rect x="13.5" y="4" width="8" height="16" rx="2"/></svg>
+          <span>双页<span>预览</span></span>
+        </button>
+
+        <button type="button" id="readerGridProof" class="reader-grid-toolbar-btn" title="检查相邻图片，自动补空白页让跨页画面对齐，可撤销" aria-controls="readerProofNotice">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 11-11-3-3L1 17l3 3Zm5-11 3 3M5 2v4M3 4h4m11 9v6m-3-3h6M19 2v4m-2-2h4"/></svg>
+          <span>智能校对</span>
+        </button>
+
+        <button type="button" id="readerGridMore" class="reader-grid-icon" aria-expanded="false" aria-controls="readerGridOptions" aria-label="更多操作，排序和阅读方向" title="排序和阅读方向">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>
+        </button>
+        <div id="readerGridOptions" class="reader-grid-options" role="group" aria-label="排序和阅读方向" hidden>
+          <div class="reader-grid-dir-control" id="readerGridDirControl" role="group" aria-label="双页排版方向">
+            <button type="button" id="dirLtr" class="reader-grid-dir-btn active" data-reader-direction="ltr" aria-pressed="true" title="从左向右"><span aria-hidden="true">→</span> 从左向右</button>
+            <button type="button" id="dirRtl" class="reader-grid-dir-btn" data-reader-direction="rtl" aria-pressed="false" title="从右向左（日漫）"><span aria-hidden="true">←</span> 从右向左</button>
+          </div>
+          <label class="reader-grid-persist-toggle" title="保留这本书的顺序和空白插页，关闭后仅本次阅读有效">
+            <span>记住排序</span>
+            <input type="checkbox" id="readerGridPersist" checked>
+            <span class="reader-grid-persist-slider" aria-hidden="true"></span>
+          </label>
+          <button type="button" id="readerGridReverse" class="reader-grid-toolbar-btn" title="反转整本页面排列顺序">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4M17 4v16m-4-4 4 4 4-4"/></svg>
+            <span>整本倒序</span>
+          </button>
+          <button type="button" id="readerGridReset" class="reader-grid-toolbar-btn" title="恢复原始相册顺序并清空插页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M16 3h5v5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 21H3v-5"/></svg>
+            <span>恢复默认</span>
+          </button>
         </div>
-        <button type="button" id="readerGridDoublePreview" class="reader-grid-toolbar-btn" title="切换缩略图双页对开排版预览" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:14px;height:14px;"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg>
-          <span>双页预览</span>
+        <button class="reader-grid-close reader-grid-icon" id="readerGridClose" type="button" aria-label="关闭缩略图总览" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
-        <button type="button" id="readerGridReverse" class="reader-grid-toolbar-btn" title="反转整本页面排列顺序">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:14px;height:14px;"><path d="m7 16-4-4 4-4"/><path d="M3 12h18"/><path d="m17 8 4 4-4 4"/></svg>
-          <span>整本倒序</span>
-        </button>
-        <button type="button" id="readerGridReset" class="reader-grid-toolbar-btn" title="恢复原始相册顺序并清空插页">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:14px;height:14px;"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M16 3h5v5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 21H3v-5"/></svg>
-          <span>恢复默认</span>
-        </button>
-        <label class="reader-grid-persist-toggle" title="开启后将拖拽排序与插页保存至本地；默认关闭，刷新页面即重置">
-          <input type="checkbox" id="readerGridPersist">
-          <span class="reader-grid-persist-slider"></span>
-          <span class="reader-grid-persist-text">记住排序</span>
-        </label>
-        <button class="reader-grid-close" id="readerGridClose" type="button" aria-label="关闭缩略图总览">×</button>
       </div>
+
+      <div class="reader-proof-notice" id="readerProofNotice" hidden>
+        <span id="readerProofMessage" role="status" aria-live="polite" aria-atomic="true"></span>
+        <button type="button" id="readerProofUndo" hidden>撤销</button>
+        <button type="button" id="readerProofDismiss" class="reader-grid-icon" aria-label="关闭校对提示" title="关闭提示">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+
     </header>
     <div class="reader-grid" id="readerGrid" role="group" aria-label="漫画页面缩略图"></div>
   </section>
 </div>
 
-<div class="reader-help-overlay" id="readerHelp" role="dialog" aria-modal="true" aria-labelledby="readerHelpTitle">
+<div class="reader-help-overlay" id="readerHelp" role="dialog" aria-modal="true" aria-labelledby="readerHelpTitle" aria-hidden="true">
   <div class="reader-help-card">
     <div class="reader-help-head">
-      <div><div style="font-size:11px;color:var(--brand);font-family:var(--font-mono);letter-spacing:.1em;text-transform:uppercase">Reader field guide</div><h2 id="readerHelpTitle">阅读快捷键</h2></div>
-      <button class="reader-help-close" id="readerHelpClose" aria-label="关闭快捷键帮助">×</button>
+      <div><div style="font-size:12px;color:var(--brand);font-weight:600;letter-spacing:.04em">快捷操作</div><h2 id="readerHelpTitle">阅读快捷键</h2></div>
+      <button type="button" class="reader-help-close" id="readerHelpClose" aria-label="关闭快捷键帮助">×</button>
     </div>
     <div class="reader-shortcut-list" id="readerShortcutList"></div>
   </div>
@@ -239,22 +268,28 @@
 <div class="r-bottom" id="rBottom">
   <span class="r-count" id="curPage">第 1 页</span>
   <div class="r-track" id="track"><div class="r-fill" id="fill"></div></div>
-  <select class="r-jump" id="pageselect"></select>
+  <select class="r-jump" id="pageselect">
+
+  </select>
 </div>
 
+<script src="static/js/app.js?v=0.3.14"></script>
+<script src="static/js/sync.js?v=0.3.14"></script>
+<script src="static/js/reader-sync.js?v=0.3.14"></script>
+<script src="static/js/image-loader.js?v=0.3.14"></script>
+<script src="static/js/common.js?v=0.3.14"></script>
 <script id="readerConfig" type="application/json">{}</script>
-<script src="static/js/page-bootstrap.js?v=e339db7"></script>
-<script src="static/js/app.js?v=e339db7"></script>
-<script src="static/js/sync.js?v=e339db7"></script>
-<script src="static/js/reader-sync.js?v=e339db7"></script>
-<script src="static/js/image-loader.js?v=e339db7"></script>
-<script src="static/js/common.js?v=e339db7"></script>
-<script src="static/js/reader-core.js?v=e339db7"></script>
-<script src="static/js/reader-preferences.js?v=e339db7"></script>
-<script src="static/js/reader-modes.js?v=e339db7"></script>
-<script src="static/js/reader-contact-sheet.js?v=e339db7"></script>
-<script src="static/js/reader-image-actions.js?v=e339db7"></script>
-<script src="static/js/reader-controls.js?v=e339db7"></script>
-<script src="static/js/reader-favorites.js?v=e339db7"></script>
+<script src="static/js/page-bootstrap.js?v=0.3.14"></script>
+<script src="static/js/reader-core.js?v=0.3.14"></script>
+<script src="static/js/reader-preferences.js?v=0.3.14"></script>
+<script src="static/js/reader-modes.js?v=0.3.14"></script>
+<script src="static/js/reader-contact-sheet.js?v=0.3.14"></script>
+
+<script src="static/js/reader-proof-engine.js?v=0.3.14" defer></script>
+<script src="static/js/reader-proof.js?v=0.3.14" defer></script>
+
+<script src="static/js/reader-image-actions.js?v=0.3.14"></script>
+<script src="static/js/reader-controls.js?v=0.3.14"></script>
+<script src="static/js/reader-favorites.js?v=0.3.14"></script>
 </body>
 </html>
