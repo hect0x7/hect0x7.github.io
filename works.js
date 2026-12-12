@@ -93,9 +93,9 @@ const WORKS = [
       en: "Fabric of Spacetime",
     },
     desc: {
-      zh: "Three.js 宇宙叙事：大爆炸、相对论、引力透镜与时空光锥。",
-      ja: "Three.js 宇宙ツアー：ビッグバン、相対論、重力レンズ、光円錐。",
-      en: "Three.js cosmic tour: Big Bang, relativity, lensing, and light cones.",
+      zh: "从大爆炸出发，穿过弯曲时空、引力透镜与黑洞，抵达光锥。",
+      ja: "ビッグバンから時空の歪み、重力レンズ、ブラックホールを経て光円錐へ。",
+      en: "From the Big Bang through curved space, lensing and black holes to light cones.",
     },
     tags: {
       zh: ["Three.js", "宇宙学", "交互实验"],
@@ -123,21 +123,35 @@ const I18N = {
     heroLead: "从视觉实验到实用工具，这里收集我在闲暇时写下的作品。",
     scroll: "探索作品",
     autoplayStart: "自动播放",
-    autoplayPlaying: "自动巡览中",
+    gravityCue: "拖动星尘",
+    autoplayPause: "暂停播放",
+    autoplayResume: "继续播放",
+    autoplayReplay: "重新播放",
+    autoplayClose: "关闭自动播放",
     autoplayPaused: "已暂停",
-    autoplayEnded: "巡览完成",
+    autoplayEnded: "播放完毕",
     heroIndexTitle: "精选目录 · INDEX",
     worksTitle: "作品",
-    worksHint: "滚动浏览作品，或用方向键切换。",
+    worksHint: "滚动或用方向键切换",
+    holdHint: "长按看粒子",
+    holdKey: "按住空格",
+    guideTitle: "操作提示",
+    guideClose: "关闭操作提示",
+    guideDust: "拖动首屏星尘或页尾星环",
+    guideIndex: "悬停目录预览，点击定位到卡片",
+    guideJump: "点目录，跳到对应卡片",
+    guideSwitch: "滚动或点编号切换作品",
+    guideHold: "长按卡片，拖动旋转粒子，松开返回",
+    guideOpen: "点击卡片进入作品",
+    guideCancel: "取消进入动画",
+    inspectHint: "拖动旋转 · 松开返回",
     railLabel: "作品导航",
     enterWork: "进入作品",
     featuredWork: "推荐作品",
     featuredBadge: "推荐",
     aboutTitle: "关于",
-    aboutBody:
-      '你好，我是 hect0x7。这个站点用来存放我 Vibe 的一些小作品，大多是纯前端页面。欢迎在 <a href="https://github.com/hect0x7" target="_blank" rel="noopener">GitHub</a> 上找到我。',
     metaWorks: "收录作品",
-    metaLangs: "语言",
+    siteSource: "本站源码",
     toTop: "回到顶部 ↑",
   },
   ja: {
@@ -155,21 +169,35 @@ const I18N = {
     heroLead: "ビジュアル実験から実用ツールまで、暇なときに書いた作品を集めています。",
     scroll: "作品を見る",
     autoplayStart: "自動再生",
-    autoplayPlaying: "自動再生中",
+    gravityCue: "星屑をドラッグ",
+    autoplayPause: "一時停止",
+    autoplayResume: "再生を続ける",
+    autoplayReplay: "もう一度再生",
+    autoplayClose: "自動再生を閉じる",
     autoplayPaused: "一時停止",
     autoplayEnded: "再生完了",
     heroIndexTitle: "収録一覧 · INDEX",
     worksTitle: "作品",
-    worksHint: "スクロールか矢印キーで作品を切り替え。",
+    worksHint: "スクロールか矢印キーで切り替え",
+    holdHint: "長押しで粒子表示",
+    holdKey: "Space 長押し",
+    guideTitle: "操作ガイド",
+    guideClose: "操作ガイドを閉じる",
+    guideDust: "星屑やページ下部の星の環をドラッグ",
+    guideIndex: "目次にカーソルを合わせてプレビュー、クリックでカードへ移動",
+    guideJump: "目次をタップしてカードへ移動",
+    guideSwitch: "スクロールか番号で作品を切り替える",
+    guideHold: "カードを長押しし、ドラッグして粒子を回転。離すと戻ります",
+    guideOpen: "カードを選んで作品を開く",
+    guideCancel: "画面の切り替えを中止",
+    inspectHint: "ドラッグで回転 · 離すと戻る",
     railLabel: "作品ナビゲーション",
     enterWork: "作品を開く",
     featuredWork: "おすすめ作品",
     featuredBadge: "おすすめ",
-    aboutTitle: "について",
-    aboutBody:
-      'こんにちは、hect0x7 です。このサイトには Vibeして作った小さな作品をいくつか置いています。ほとんどがフロントエンドのページです。<a href="https://github.com/hect0x7" target="_blank" rel="noopener">GitHub</a> でも見つけられます。',
+    aboutTitle: "このサイトについて",
     metaWorks: "収録作品",
-    metaLangs: "言語",
+    siteSource: "ソースコード",
     toTop: "トップへ ↑",
   },
   en: {
@@ -187,21 +215,35 @@ const I18N = {
     heroLead: "From visual experiments to handy tools, a collection of things I make in my spare time.",
     scroll: "Explore works",
     autoplayStart: "Autoplay",
-    autoplayPlaying: "Playing",
+    gravityCue: "Drag the stardust",
+    autoplayPause: "Pause",
+    autoplayResume: "Resume",
+    autoplayReplay: "Replay",
+    autoplayClose: "Close autoplay",
     autoplayPaused: "Paused",
     autoplayEnded: "Finished",
     heroIndexTitle: "SELECTED INDEX",
     worksTitle: "Works",
-    worksHint: "Scroll or use the arrow keys to browse.",
+    worksHint: "Scroll or use the arrow keys",
+    holdHint: "Hold to preview",
+    holdKey: "Hold Space",
+    guideTitle: "Controls",
+    guideClose: "Close controls",
+    guideDust: "Drag the stardust or the rings at the bottom",
+    guideIndex: "Hover over the index to preview. Click to jump to a card.",
+    guideJump: "Tap an index entry to jump to the card",
+    guideSwitch: "Scroll or pick a number to switch works",
+    guideHold: "Hold a card and drag to rotate the particles. Release to return.",
+    guideOpen: "Select a card to open the work",
+    guideCancel: "Cancel the opening animation",
+    inspectHint: "Drag to rotate · Release to return",
     railLabel: "Works navigation",
     enterWork: "Open work",
     featuredWork: "Featured work",
     featuredBadge: "Featured",
     aboutTitle: "About",
-    aboutBody:
-      'Hi, I\'m hect0x7. This site holds a few small works I vibe-coded, mostly front-end pages. You can also find me on <a href="https://github.com/hect0x7" target="_blank" rel="noopener">GitHub</a>.',
     metaWorks: "Works",
-    metaLangs: "Languages",
+    siteSource: "Source code",
     toTop: "Back to top ↑",
   },
 };
@@ -238,7 +280,17 @@ function renderWorks(lang) {
             <h3>${w.title[lang]}</h3>
             <p>${w.desc[lang]}</p>
             <div class="work-tags">${w.tags[lang].map((t) => `<span>${t}</span>`).join("")}</div>
-            <span class="work-enter" aria-hidden="true">${dict.enterWork}<i></i></span>
+            <span class="work-enter" aria-hidden="true">
+              ${dict.enterWork}<i></i>
+              <span class="hold-hint">
+                <svg viewBox="0 0 20 20">
+                  <circle cx="10" cy="10" r="8" />
+                  <circle cx="10" cy="10" r="2" />
+                  <circle class="hold-progress" cx="10" cy="10" r="8" pathLength="1" />
+                </svg>
+                <span>${dict.holdHint}</span><span class="hold-key">${dict.holdKey}</span>
+              </span>
+            </span>
           </div>
           <span class="card-gloss" aria-hidden="true"></span>
         </div>

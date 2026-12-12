@@ -11,38 +11,30 @@
   <script>
     // 首帧前确定主题与版式，避免闪烁与布局跳变。
     (function () {
-      var d = document.documentElement, t, gl = false;
+      var d = document.documentElement, t;
       try { t = localStorage.getItem("theme"); } catch (e) {}
       if (t !== "dark" && t !== "light") t = "auto";
       d.setAttribute("data-theme", t);
+      // 返回含 #works 的历史项时，让浏览器先复原滚动位置，避免平滑锚点滚动抢走镜头。
+      var nav = performance.getEntriesByType("navigation")[0];
+      if (nav && nav.type === "back_forward") d.classList.add("restoring-orbit");
       var rm = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-      if (!/[?&]nogl(=|&|$)/.test(location.search)) {
-        try {
-          var g = document.createElement("canvas").getContext("webgl2");
-          gl = !!g;
-          var lose = g && g.getExtension("WEBGL_lose_context");
-          if (lose) lose.loseContext();
-        } catch (e) { gl = false; }
-      }
+      var noGL = !window.WebGL2RenderingContext || /[?&]nogl(=|&|$)/.test(location.search);
       d.classList.add("js");
       if (rm) d.classList.add("reduced-motion");
-      if (!gl) d.classList.add("no-gl");
-      if (rm || !gl) d.classList.add("layout-static");
+      if (noGL) d.classList.add("no-gl");
+      if (rm || noGL) d.classList.add("layout-static");
     })();
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='9' fill='%23c3272b'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=33">
 </head>
 <body>
   <a class="skip-link" href="#works" data-i18n="skip">跳到作品</a>
 
-  <!-- 背景宇宙：WebGL 画布 + CSS 静态赤日（加载中 / 降级时显示） -->
+  <!-- 离屏渲染首帧就绪前，静态背景和导航先显示。 -->
   <div class="cosmos" data-depth="0" aria-hidden="true">
-    <div class="cosmos-fallback">
-      <i class="fb-glow"></i>
-      <i class="fb-ring"></i>
-      <i class="fb-sun"></i>
-    </div>
+    <div class="cosmos-fallback"></div>
     <canvas id="cosmos" data-depth="3"></canvas>
   </div>
   <div class="grain" aria-hidden="true"></div>
@@ -72,7 +64,7 @@
         <button type="button" data-autoplay-speed="1" class="is-on" aria-pressed="true">1×</button>
         <button type="button" data-autoplay-speed="2" aria-pressed="false">2×</button>
       </div>
-      <button class="autoplay-close" id="autoplayClose" type="button" aria-label="Close">×</button>
+      <button class="autoplay-close" id="autoplayClose" type="button" aria-label="关闭自动播放">×</button>
     </div>
     <nav aria-label="Primary">
       <a href="#works" data-i18n="navWorks">作品</a>
@@ -107,6 +99,9 @@
                 <span class="transport-icon" aria-hidden="true"></span>
                 <span data-i18n="autoplayStart">自动播放</span>
               </button>
+              <button class="guide-toggle" type="button" aria-haspopup="dialog" aria-controls="guide" aria-keyshortcuts="?" data-i18n-label="guideTitle">
+                <span aria-hidden="true">?</span><span data-i18n="guideTitle">操作提示</span>
+              </button>
             </div>
           </div>
         </div>
@@ -127,7 +122,8 @@
           <ol class="hero-index-list" id="heroIndexList"></ol>
         </aside>
 
-        <div class="hero-foot" aria-hidden="true">
+        <div class="hero-foot">
+          <button class="gravity-cue" id="gravityCue" type="button" data-i18n="gravityCue">拖动星尘</button>
           <span class="hero-foot-scale"></span>
           <span><b data-works-count>00</b> <span data-i18n="metaWorks">收录作品</span></span>
         </div>
@@ -139,7 +135,10 @@
         <div class="works-head">
           <span class="section-index">01 <i></i> WORKS</span>
           <h2 id="worksTitle" data-i18n="worksTitle">作品</h2>
-          <p class="works-hint" data-i18n="worksHint">滚动浏览作品，或用方向键切换。</p>
+          <p class="works-hint" data-i18n="worksHint">滚动或用方向键切换</p>
+          <button class="guide-toggle" type="button" aria-haspopup="dialog" aria-controls="guide" aria-keyshortcuts="?" data-i18n-label="guideTitle">
+            <span aria-hidden="true">?</span><span data-i18n="guideTitle">操作提示</span>
+          </button>
         </div>
         <div class="orbit" id="orbit">
           <ul class="orbit-track" id="workGrid"><!-- 由 works.js 渲染 --></ul>
@@ -148,6 +147,10 @@
           <b id="orbitNow">01</b><span>/ <i data-works-count>00</i></span>
         </div>
         <nav class="orbit-rail" id="orbitRail" aria-label="作品导航"></nav>
+        <div class="work-caption" aria-hidden="true">
+          <strong id="inspectTitle"></strong>
+          <span data-i18n="inspectHint">拖动旋转 · 松开返回</span>
+        </div>
       </div>
       <div class="orbit-snaps" id="orbitSnaps" aria-hidden="true"></div>
     </section>
@@ -155,35 +158,63 @@
     <section class="about" id="about" aria-labelledby="aboutTitle">
       <div class="about-inner">
         <div class="about-head">
-          <span class="section-index">02 <i></i> ABOUT</span>
-          <h2 id="aboutTitle" data-i18n="aboutTitle">关于</h2>
+          <span class="section-index">02 <i></i> <span data-i18n="aboutTitle">关于</span></span>
+          <h2 id="aboutTitle">hect0x7<span aria-hidden="true">.</span></h2>
         </div>
-        <div class="about-main">
-          <p class="about-body" data-i18n-html="aboutBody">
-            你好，我是 hect0x7。这个站点用来存放我 Vibe 的一些小作品，大多是纯前端页面。欢迎在 <a href="https://github.com/hect0x7" target="_blank" rel="noopener">GitHub</a> 上找到我。
-          </p>
-        </div>
-      </div>
-      <div class="about-foot">
-        <dl class="about-meta">
-          <div><dt>GitHub</dt><dd><a href="https://github.com/hect0x7/hect0x7.github.io" target="_blank" rel="noopener">hect0x7.github.io <i aria-hidden="true">↗</i></a></dd></div>
-          <div><dt data-i18n="metaWorks">收录作品</dt><dd data-works-count>00</dd></div>
-          <div><dt data-i18n="metaLangs">语言</dt><dd>中 · 日 · EN</dd></div>
-        </dl>
-        <div class="horizon" aria-hidden="true"><i></i><span>HORIZON · 0°00′</span></div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <p class="footer-mark" aria-hidden="true">hect0x7</p>
     <div class="footer-row">
       <span>© <span id="year"></span> hect0x7</span>
+      <a href="https://github.com/hect0x7" target="_blank" rel="noopener">GitHub <i aria-hidden="true">↗</i></a>
+      <a href="https://github.com/hect0x7/hect0x7.github.io" target="_blank" rel="noopener"><span data-i18n="siteSource">本站源码</span> <i aria-hidden="true">↗</i></a>
       <button class="to-top" type="button" data-i18n="toTop">回到顶部 ↑</button>
     </div>
   </footer>
 
-  <script src="works.js?v=19"></script>
-  <script type="module" src="home.js?v=18"></script>
+  <dialog class="guide" id="guide" aria-labelledby="guideTitle">
+    <div class="guide-inner">
+      <header>
+        <h2 id="guideTitle" data-i18n="guideTitle">操作提示</h2>
+        <button type="button" data-i18n-label="guideClose" aria-label="关闭操作提示">×</button>
+      </header>
+      <ul>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 6-2 7-6s4-6 8-6m-3-3 3 3-3 3M17 13v7m-3.5-3.5h7M4 4v4M2 6h4"/></svg>
+          <span data-i18n="guideDust">拖动首屏星尘或页尾星环</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h7m5 0 6-6m-5 0h5v5"/></svg>
+          <span class="with-preview" data-i18n="guideIndex">悬停目录预览，点击定位到卡片</span>
+          <span class="without-preview" data-i18n="guideJump">点目录，跳到对应卡片</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="1.5"/><path d="M3 7v10m18-10v10"/></svg>
+          <span data-i18n="guideSwitch">滚动或点编号切换作品</span>
+          <span class="guide-keys"><kbd>←</kbd><kbd>→</kbd></span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><ellipse cy="12" cx="12" rx="11" ry="5" transform="rotate(-30 12 12)"/></svg>
+          <span data-i18n="guideHold">长按卡片，拖动旋转粒子，松开返回</span>
+          <span class="guide-keys"><kbd>Space</kbd></span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 8-7 2-2 7zM14 14l6 6"/></svg>
+          <span data-i18n="guideOpen">点击卡片进入作品</span>
+          <span class="guide-keys"><kbd>Enter</kbd></span>
+        </li>
+        <li class="guide-keys">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h12a5 5 0 0 1 0 10h-3"/></svg>
+          <span data-i18n="guideCancel">取消进入动画</span>
+          <kbd>Esc</kbd>
+        </li>
+      </ul>
+    </div>
+  </dialog>
+
+  <script src="works.js?v=27"></script>
+  <script type="module" src="home.js?v=27"></script>
 </body>
 </html>

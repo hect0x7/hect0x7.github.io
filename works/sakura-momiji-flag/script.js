@@ -19,8 +19,6 @@ const seasonLedger = document.querySelector('.season-ledger');
 const afterglow = document.querySelector('.afterglow');
 const flagImage = document.querySelector('.flag-image');
 const ledgerHead = document.querySelector('.ledger-head');
-const afterglowCopy = document.querySelector('.afterglow-copy');
-const flagLabel = document.querySelector('.flag-label');
 const flagFinale = document.querySelector('.flag-finale');
 const finaleCoda = document.querySelector('.finale-coda');
 const redBand = document.querySelector('.ledger-red');
@@ -78,7 +76,7 @@ const clamp = (value, min = 0, max = 1) => Math.min(Math.max(value, min), max);
 const easeOut = value => 1 - Math.pow(1 - value, 3);
 const easeInOut = value => value < .5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
 
-function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.75, targetElement = null, avoidElements = [], avoidRegions = [], clipStartElement = null, clipEndElement = null }) {
+function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.75, targetElement = null, avoidRegions = [], clipStartElement = null, clipEndElement = null }) {
     const context = canvas?.getContext('2d');
     if (!context) return null;
 
@@ -90,7 +88,6 @@ function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.7
     let season = mode === 'hero' ? 'hero' : 'concept';
     let seasonProgress = 0;
     let enabled = true;
-    let currentLeafRatio = .5;
     let currentAttraction = 0;
     let continuationMix = 0;
     let finaleProgress = 0;
@@ -209,30 +206,33 @@ function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.7
         context.restore();
     }
 
+    function leafWeight(particle) {
+        if (mode === 'continuation') {
+            return particle.finaleLeaf ? 1 : 1 - clamp((continuationMix - particle.typeBias * .42) / .58);
+        }
+        if (season === 'spring') return 0;
+        if (season === 'autumn') return 1;
+        // 每颗粒子的换季区间都在转场卡以内，首尾分别是纯樱花和纯红叶。
+        if (season === 'turn') return clamp((seasonProgress - particle.typeBias * .84) / .16);
+        return particle.typeBias < .5 ? 1 : 0;
+    }
+
     function render(time) {
         frame = 0;
         if (!visible || document.hidden || !enabled) return;
+        // 滚动与粒子各有一条 RAF。轮播还没定位时，等 setSeason 在本帧用新位置绘制。
+        if (mode === 'journey' && ticking) return;
         const animated = !reducedMotion.matches;
-        const delta = animated ? Math.min(32, time - lastTime) / 1000 : 0;
+        const delta = animated ? clamp(time - lastTime, 0, 32) / 1000 : 0;
         lastTime = time;
         context.clearRect(0, 0, width, height);
 
-        let targetLeafRatio = .5;
-        let targetAttraction = 0;
-        if (season === 'spring') targetLeafRatio = .04;
-        else if (season === 'turn') {
-            targetLeafRatio = .04 + easeOut(seasonProgress) * .9;
-            targetAttraction = easeOut(seasonProgress) * .82;
-        } else if (season === 'autumn') {
-            targetLeafRatio = .94;
-            targetAttraction = .12;
-        }
-
+        // 换季跟随画面进度，只有轨迹保留惯性，倒滚时不会拖着上一季的颜色。
+        const targetAttraction = season === 'turn' ? easeOut(seasonProgress) * .82
+            : season === 'autumn' ? .12 : 0;
         const response = animated ? Math.min(1, delta * 3.6) : 1;
-        currentLeafRatio += (targetLeafRatio - currentLeafRatio) * response;
         currentAttraction += (targetAttraction - currentAttraction) * response;
         const targetRect = finaleActive && targetElement ? targetElement.getBoundingClientRect() : null;
-        const avoidRects = avoidElements.map(element => element.getBoundingClientRect());
         const clipTop = clipStartElement ? clamp(clipStartElement.getBoundingClientRect().top, 0, height) : 0;
         const clipBottom = clipEndElement ? clamp(clipEndElement.getBoundingClientRect().bottom, 0, height) : height;
         if (finaleActive) finaleProgress = Math.min(1, finaleProgress + delta * .68);
@@ -249,7 +249,7 @@ function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.7
             if (particle.x > 1.08) particle.x = -.08;
             if (particle.y > 1.1) particle.y = -.1;
 
-            const leafAmount = clamp((currentLeafRatio - particle.typeBias) / .18 + .5);
+            const leafAmount = leafWeight(particle);
             const sway = Math.sin(time * .00055 + particle.phase) * particle.sway;
             let x = particle.x * width + sway;
             let y = particle.y * height;
@@ -272,26 +272,15 @@ function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.7
             }
 
             const edgeFade = clamp(Math.min(y / 70, (height - y) / 70));
-            const overlapsCopy = avoidRects.some(rect => x > rect.left - particle.size && x < rect.right + particle.size &&
-                y > rect.top - particle.size && y < rect.bottom + particle.size);
             const overlapsIntroSubject = season === 'concept' && avoidRegions.some(rect =>
                 x > rect.left * width - particle.size && x < rect.right * width + particle.size &&
                 y > rect.top * height - particle.size && y < rect.bottom * height + particle.size);
-            const alpha = overlapsCopy || overlapsIntroSubject ? 0 : clamp(.34 + particle.size / 42, .38, .82) * edgeFade * mergeAlpha;
-            if (mode === 'continuation') {
-                const petalAmount = particle.finaleLeaf ? 0 : clamp((continuationMix - particle.typeBias * .42) / .58);
-                if (petalAmount < .99) drawLeaf(particle, x, y, particle.angle, alpha * (1 - petalAmount));
-                if (petalAmount > .01) drawPetal(particle, x, y, particle.angle, alpha * petalAmount * .96);
-            } else if (season === 'autumn') {
-                drawLeaf(particle, x, y, particle.angle, alpha);
-            } else {
-                if (leafAmount < .99) {
-                    drawPetal(particle, x, y, particle.angle, alpha * (1 - leafAmount) * .96);
-                }
-                if (leafAmount > .01) {
-                    drawLeaf(particle, x, y, particle.angle, alpha * leafAmount);
-                }
-            }
+            const alpha = overlapsIntroSubject ? 0 : clamp(.34 + particle.size / 42, .38, .82) * edgeFade * mergeAlpha;
+            // 每颗粒子先淡出再换形，任意时刻只有一种轮廓。
+            const phase = 2 * leafAmount - 1;
+            if (alpha <= 0 || phase === 0) return;
+            if (phase > 0) drawLeaf(particle, x, y, particle.angle, alpha * easeOut(phase));
+            else drawPetal(particle, x, y, particle.angle, alpha * easeOut(-phase) * .96);
         });
         context.restore();
 
@@ -365,8 +354,14 @@ function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.7
             } else syncAnimationPreference();
         },
         setSeason(nextSeason, progress = 0) {
+            const changed = season !== nextSeason;
             season = nextSeason;
             seasonProgress = clamp(progress);
+            // 快速跳转要在本帧清除旧轮廓。减少动态效果时没有常驻动画循环。
+            if (visible && enabled && !document.hidden && (!frame || changed || reducedMotion.matches)) {
+                if (frame) cancelAnimationFrame(frame);
+                render(performance.now());
+            }
         }
     };
 }
@@ -378,7 +373,6 @@ const heroParticles = createParticleScene(heroParticleCanvas, {
 const journeyParticles = createParticleScene(journeyParticleCanvas, {
     count: () => desktop.matches ? 72 : 24,
     mode: 'journey',
-    avoidElements: [introOverlay],
     avoidRegions: [
         { left: .08, right: .39, top: .43, bottom: 1 },
         { left: .63, right: .94, top: .43, bottom: 1 }
@@ -390,7 +384,6 @@ const continuationParticles = createParticleScene(continuationParticleCanvas, {
     observe: false,
     maxDpr: 1.25,
     targetElement: flagImage,
-    avoidElements: [ledgerHead, afterglowCopy, flagLabel],
     clipStartElement: seasonLedger,
     clipEndElement: afterglow
 });

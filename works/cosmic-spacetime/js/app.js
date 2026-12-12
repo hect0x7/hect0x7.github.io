@@ -1,14 +1,14 @@
 // Pure Cinema Narrative HUD Controller for 《时空织物 · 一束光子的 138 亿年》(v4 — 5 Pure Astrophysics Acts)
 // Zero workbench chrome, zero chapter dock, zero exposed sliders, zero floating ball clutter.
 import { createAudioEngine } from './audio.js';
-import { createCosmicEngine } from './engine.js';
+import { createCosmicEngine } from './engine.js?v=15';
 
 const ACT_META = {
   bigbang: {
     title: '01 · 奇点与宇宙暴胀',
     sub: 'PLANCK SINGULARITY & INFLATION',
     line: '最初只有一点炽热的微光，尚未有时间与空间',
-    cue: '轻触奇点或向下轻滚，见证宇宙沿时间轴暴胀展开',
+    cue: '按住星空汇聚星尘，松开引爆 · 也可轻触或滚动',
   },
   curvature: {
     title: '02 · 广义相对论 · 时空曲率',
@@ -26,7 +26,7 @@ const ACT_META = {
     title: '04 · 黑洞视界 · 史瓦西深渊',
     sub: 'SCHWARZSCHILD EVENT HORIZON',
     line: '当质量突破史瓦西半径，时空彻底塌缩为吞噬光线的深渊',
-    cue: '拖动视角环绕光子环与吸积盘，轻触事件视界穿越因果边界',
+    cue: '长按激发双极喷流 · 拖动环绕 · 轻触黑洞中央穿越视界',
   },
   lightcone: {
     title: '05 · 因果光锥 · 回归奇点',
@@ -42,6 +42,7 @@ async function boot() {
 
   const els = {
     canvas: document.getElementById('stageCanvas'),
+    chapters: document.querySelectorAll('.act-links a'),
     bootCurtain: document.getElementById('bootCurtain'),
     chapterTitle: document.getElementById('chapterTitle'),
     chapterSub: document.getElementById('chapterSub'),
@@ -54,6 +55,8 @@ async function boot() {
   };
   if (!els.canvas) return;
 
+  const selectedAct = location.hash.slice(1);
+  let ready = false;
   let currentLine = '';
   let currentCue = '';
   let lineSwapTimer = null;
@@ -105,6 +108,11 @@ async function boot() {
 
   function syncChapterHeader(actId, worldInfo = null) {
     document.body.dataset.act = actId;
+    if (ready && location.hash !== '#' + actId) history.replaceState(null, '', '#' + actId);
+    els.chapters.forEach(link => {
+      if (link.hash === '#' + actId) link.setAttribute('aria-current', 'step');
+      else link.removeAttribute('aria-current');
+    });
     const meta = ACT_META[actId] || ACT_META.bigbang;
     if (els.chapterTitle) {
       els.chapterTitle.textContent = (worldInfo && worldInfo.title) || meta.title;
@@ -167,6 +175,20 @@ async function boot() {
         syncAutoStoryUI(on);
       },
     },
+  });
+
+  ready = true;
+  if (Object.hasOwn(ACT_META, selectedAct) && selectedAct !== 'bigbang') engine.goTo(selectedAct, true);
+  els.chapters.forEach(link => {
+    link.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      if (engine.getState().isTransitioning) return;
+      audio.unlock();
+      const act = link.hash.slice(1);
+      if (isAutoStory) engine.setAutoStory(false);
+      if (act !== engine.getState().activeId) engine.goTo(act);
+
+    });
   });
 
   if (els.btnAudio) {

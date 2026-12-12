@@ -26,6 +26,7 @@ const BLACKHOLE_FRAG = /* glsl */ `
   uniform mat3 uWorldToLocal;
   uniform mat3 uLocalToWorld;
   uniform float uHoverCore;
+  uniform float uJet;
   uniform vec4 uInfall[4]; // x: radius, y: startAngle, z: progress (0..1), w: active (0 or 1)
 
   varying vec3 vWorldPos;
@@ -209,6 +210,26 @@ const BLACKHOLE_FRAG = /* glsl */ `
     return vec4(emission, alpha);
   }
 
+  // 沿弯曲的光线采样极区发光等离子体，喷流的遮挡和透镜与吸积盘共用同一条光路。
+  vec3 jetEmission(vec3 p) {
+    float h = abs(p.y);
+    float width = 0.32 + h * 0.094;
+    float r2 = dot(p.xz,p.xz) / (width*width);
+    if (r2 > 3.4 || h < 2.2) return vec3(0.0);
+    float axial = h - 7.6*uTime;
+    float phase = 0.83*axial + 0.52*sin(1.6*h) + p.y*0.32;
+    vec2 offset = vec2(cos(phase), sin(phase)) * 0.48;
+    vec2 q = p.xz / width;
+    float filament = exp(-43.0 * dot(q-offset,q-offset)) + exp(-48.0 * dot(q+offset,q+offset));
+    float knots = pow(0.5 + 0.5*cos(axial*1.4), 5.0);
+    float core = exp(-r2 * 19.5) * (0.90 + knots * 3.2);
+    float sheath = exp(-r2 * 1.7) * (0.11 + 0.06 * sin(phase + q.y*3.0));
+    float envelope = smoothstep(2.2,3.7,h) * (1.0-smoothstep(15.5,21.0,h));
+    envelope *= 1.0 - smoothstep(1.9 + uJet*18.0,4.0 + uJet*18.0,h);
+    vec3 col = vec3(0.38,0.78,1.0)*core + vec3(0.07,0.31,1.0)*(sheath + filament*1.08);
+    return col * envelope * uJet * (p.y > 0.0 ? 1.28 : 0.86) / width;
+  }
+
   void main() {
     vec3 worldRayDir = normalize(vWorldPos - cameraPosition);
     vec3 ro = uCamPosLocal;
@@ -263,6 +284,9 @@ const BLACKHOLE_FRAG = /* glsl */ `
       }
       float dt = ds / speed;
 
+      if (uJet > 0.001 && abs(p.y) > 2.2) {
+        accumLight += jetEmission(p) * ds * transmittance;
+      }
       vec3 prevP = p;
       float invR5 = 1.0 / max(r2 * r2 * r, 0.16);
       vec3 acc = (-1.5 * R_S * h2 * invR5) * p;
@@ -367,6 +391,7 @@ export function createWorld(THREE, shared) {
       uWorldToLocal: { value: worldToLocalMat3 },
       uLocalToWorld: { value: localToWorldMat3 },
       uHoverCore: { value: 0 },
+      uJet: { value: 0 },
       uInfall: { value: infallStreaks },
     },
   });
@@ -398,6 +423,33 @@ export function createWorld(THREE, shared) {
   const tmpCamLocal = new THREE.Vector3();
   const tmpDiskHit = new THREE.Vector3();
   const tmpDiskLocal = new THREE.Vector3();
+
+  let jetHeld = false;
+  let jetTimer = 0;
+  let jet = 0;
+  function playJets(duration) {
+    jetTimer = duration;
+  }
+
+  function onHold(ctx) {
+    jetHeld = true;
+    triggerHorizonAudio(ctx);
+    ctx.setHoverLabel('极向喷流 · 松开后可拖动环绕');
+    ctx.setNarrative('炽热的等离子体沿吸积盘的两极喷向深空', '松开后拖动视角 · 轻触黑洞中央进入光锥');
+    return true;
+  }
+
+  function onRelease(ctx, cancelled) {
+    jetHeld = false;
+    playJets(cancelled ? 0 : 2.1);
+    ctx.setHoverLabel('');
+    ctx.setHint('长按激发喷流 · 拖动环绕 · 轻触黑洞中央穿越视界');
+  }
+
+  function fitView(world, aspect) {
+    const base = Math.max(20.6, 16.5 / aspect);
+    world.entryPose.pos.z = base + (Math.max(base * 1.32, 36) - base) * jet;
+  }
 
   function triggerHorizonAudio(ctx) {
     if (!ctx) return;
@@ -447,6 +499,10 @@ export function createWorld(THREE, shared) {
   function update(dt, elapsed, ctx) {
     const safeDt = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
     const activeCam = (ctx && ctx.camera) || camera;
+    const active = jetHeld || jetTimer > 0;
+    jetTimer = Math.max(0, jetTimer - safeDt);
+    jet += ((active ? 1 : 0) - jet) * (1 - Math.exp(-safeDt * (active ? 3.6 : 1.8)));
+    bhMat.uniforms.uJet.value = jet;
 
     tmpCamLocal.copy(activeCam.position).applyMatrix3(worldToLocalMat3);
     bhMat.uniforms.uCamPosLocal.value.copy(tmpCamLocal);
@@ -469,6 +525,8 @@ export function createWorld(THREE, shared) {
     hoverTarget = 0;
     hoverSmooth = 0;
     infallTriggered = false;
+    jetHeld = false;
+    jetTimer = jet = bhMat.uniforms.uJet.value = 0;
     for (let i = 0; i < MAX_INFALL; i++) {
       infallStreaks[i].set(9.0, 0.0, 0.0, 0.0);
     }
@@ -477,12 +535,14 @@ export function createWorld(THREE, shared) {
     }
     ctx?.setNarrative?.(
       '当质量坍缩至史瓦西半径之内，连光也被锁入永夜视界',
-      '拖动环绕吸积盘，轻触吸积流激发坠落等离子，或轻触黑洞视界穿越边界'
+      '长按激发双极喷流 · 拖动环绕 · 轻触黑洞中央穿越视界'
     );
   }
 
   function onLeave(ctx) {
     hoverTarget = 0;
+    jetHeld = false;
+    jetTimer = jet = bhMat.uniforms.uJet.value = 0;
     if (ctx && typeof ctx.setHoverLabel === 'function') {
       ctx.setHoverLabel('');
     }
@@ -492,7 +552,7 @@ export function createWorld(THREE, shared) {
     const coreHits = raycaster.intersectObject(singularityHitMesh, false);
     if (coreHits.length > 0) {
       hoverTarget = 1.0;
-      return { cursor: 'pointer', hoverLabel: '事件视界 · 穿越因果边界' };
+      return { cursor: 'pointer', hoverLabel: '轻触穿越视界 · 长按激发喷流' };
     }
     hoverTarget = 0.0;
 
@@ -573,6 +633,10 @@ export function createWorld(THREE, shared) {
     triggerAction,
     advanceStory,
     update,
+    fitView,
+    onHold,
+    onRelease,
+    playJets,
     onEnter,
     onLeave,
     onPointerMove,

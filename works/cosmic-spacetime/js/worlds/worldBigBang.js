@@ -845,12 +845,101 @@ export function createWorld(THREE, shared) {
   let playDuration = 6.2;
   let lastNarrativeStage = -1;
 
+  // 同一片星尘先沿螺线向奇点聚集，释放后沿宇宙展开的时间轴喷涌。
+  const chargeSeed = mulberry32(8371);
+  const chargeGeo = trackGeo(new THREE.BufferGeometry());
+  const seeds = new Float32Array(24000 * 3);
+  for (let n = 0; n < seeds.length; n++) seeds[n] = chargeSeed();
+  chargeGeo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  const chargeUniforms = { uAge: { value: 0 }, uPull: { value: 0 }, uBlast: { value: 0 } };
+  const chargeMat = trackMat(new THREE.ShaderMaterial({
+    uniforms: chargeUniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: /* glsl */ `
+      uniform float uAge, uPull, uBlast;
+      varying vec3 vLight;
+      void main() {
+        float s = position.x;
+        float winding = fract(s - 0.29 * uAge);
+        float t = position.y * 6.2831853;
+        float arm = floor(position.y * 5.0);
+        float a = arm * 1.256637 + winding * 5.9 - uAge * 1.4 + fract(position.y * 5.0) * 0.45;
+        float r = 0.16 + 8.9 * winding * winding;
+        float depth = (position.z - 0.5) * r;
+        vec3 q = vec3(cos(a) * r, sin(a) * r, depth * 0.28);
+        float tilt = 0.81 + 0.38 * sin(arm*2.7);
+        q.yz = mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt)) * q.yz;
+        q.xy = mat2(0.91,0.415,-0.415,0.91) * q.xy;
+        float fade = sqrt(max(0.0, sin(3.14159 * winding)));
+        float phase = smoothstep(0.0, 0.19, uBlast);
+        vec3 ray = vec3(0.98 + 0.42 * cos(t), sin(t) * s, cos(t) * s);
+        ray *= uBlast * (3.0 + position.z * 14.0);
+        q = mix(q, ray, phase);
+        vec4 mv = modelViewMatrix * vec4(q, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(18.0 / max(0.1,-mv.z) * (0.8 + 2.1 * position.z), 1.1, 4.0);
+        vec3 tint = mix(vec3(0.32,0.57,1.0),vec3(1.0,0.59,0.20),step(0.38,fract(arm*0.42 + position.z * 0.25)));
+        vLight = tint * uPull * mix(fade, 1.0, phase) * (0.6 + position.z) * (0.6 + winding);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vLight;
+      void main() {
+        vec2 v = gl_PointCoord * 2.0 - 1.0;
+        gl_FragColor = vec4(vLight, exp(-3.8*dot(v,v)));
+      }
+    `,
+  }));
+  const chargeDust = new THREE.Points(chargeGeo, chargeMat);
+  chargeDust.frustumCulled = false;
+  chargeDust.visible = false;
+  apexGroup.add(chargeDust);
+
+  let charging = false;
+  let charge = 0;
+  let releaseAge = 0;
+  let releasedPower = 0;
+
+  function onHold(ctx) {
+    if (evoCurrent >= 0.12 || isPlaying) return false;
+    charging = true;
+    releaseAge = releasedPower = charge = 0;
+    ctx.setHoverLabel('松开，点燃初生宇宙');
+    return true;
+  }
+
+  function onRelease(ctx, cancelled) {
+    charging = false;
+    ctx.setHoverLabel('');
+    releasedPower = cancelled ? 0 : charge;
+    charge = 0;
+    if (!cancelled) startInflationPlayback(ctx);
+  }
+
+  // 先把起点放在镜头中心，随时间轴延伸拉远到全景。竖屏沿长边向上展开。
+  function fitView(world, aspect) {
+    const portrait = aspect < 0.92;
+    const t = Math.min(1, Math.max(0, (evoCurrent - INITIAL_POINT) / 0.90));
+    const wide = portrait ? Math.min(0.56, aspect * 1.35) : Math.min(1, aspect * 0.74);
+    const scale = THREE.MathUtils.lerp(Math.min(1.58, aspect * 2.1), wide, t);
+    trumpetRoot.rotation.z = portrait ? Math.PI * 0.5 : 0;
+    trumpetRoot.scale.setScalar(scale);
+    const offset = -X_MIN * (1 - t) * scale;
+    trumpetRoot.position.set(portrait ? 0 : offset, portrait ? offset : 0, 0);
+    trumpetRoot.updateMatrix();
+    world.nodePosition.copy(portalNodePos).applyMatrix4(trumpetRoot.matrix);
+    world.singularityPos.copy(singularityPos).applyMatrix4(trumpetRoot.matrix);
+    world.singularityPose.lookAt.copy(world.singularityPos);
+    world.singularityPose.pos.copy(world.singularityPos).addScaledVector(camera.up, 0.3);
+    world.singularityPose.pos.z += 6;
+    apexLight.position.copy(world.singularityPos);
+  }
+
   function getNarrativeForEvolution(e) {
     if (e < 0.06) {
       return {
         stage: 0,
         line: '最初只有一点炽热的微光，尚未有时间与空间',
-        cue: '轻触奇点或向下轻滚，唤醒宇宙大爆炸',
+        cue: '按住星空汇聚星尘，松开引爆 · 也可轻触或滚动',
       };
     }
     if (e < 0.22) {
@@ -877,7 +966,7 @@ export function createWorld(THREE, shared) {
     return {
       stage: 4,
       line: '「138 亿年 · 加速膨胀」暗能量拉宽时空喇叭口，星系团在深空璀璨汇聚',
-      cue: '轻触右口亮起的星系团节点，坠入弯曲时空',
+      cue: '轻触开口处亮起的星系团，坠入弯曲时空',
     };
   }
 
@@ -969,6 +1058,9 @@ export function createWorld(THREE, shared) {
   }
 
   function onEnter(ctx) {
+    charging = false;
+    releasedPower = charge = releaseAge = 0;
+    chargeDust.visible = false;
     isPlaying = false;
     evoTarget = INITIAL_POINT;
     evoCurrent = INITIAL_POINT;
@@ -999,7 +1091,18 @@ export function createWorld(THREE, shared) {
 
     // Gentle living pulse on the solitary left singularity point
     const breathe = 1.0 + Math.sin(elapsed * 2.8) * 0.06;
-    apexFlareQuad.scale.setScalar((evoCurrent < 0.08 ? 1.25 : 0.95) * breathe);
+    if (charging) charge = Math.min(1, charge + dt * 1.26);
+    if (releasedPower > 0) {
+      releaseAge += dt;
+      if (releaseAge > 1.18) releasedPower = 0;
+    }
+    const power = charge + releasedPower * Math.max(0, 1.0 - releaseAge / 1.18);
+    chargeDust.visible = power > 0;
+    chargeUniforms.uAge.value = elapsed;
+    chargeUniforms.uPull.value = power;
+    chargeUniforms.uBlast.value = releasedPower > 0 ? releaseAge : 0;
+    const flash = releasedPower * Math.exp(-releaseAge * 7.0);
+    apexFlareQuad.scale.setScalar(((evoCurrent < 0.08 ? 1.25 : 0.95) + power * 0.64 + flash * 2.5) * breathe);
 
     syncNarrative(evoCurrent, ctx, false);
 
@@ -1030,7 +1133,7 @@ export function createWorld(THREE, shared) {
     }
     if (raycaster.intersectObject(apexHitSphere, false).length > 0) {
       return evoCurrent < 0.20
-        ? { cursor: 'pointer', hoverLabel: '普朗克奇点 (t = 0) · 轻触唤醒宇宙暴胀' }
+        ? { cursor: 'pointer', hoverLabel: '初始奇点 · 按住汇聚星尘' }
         : { cursor: 'pointer', hoverLabel: '时间原点奇点 · 138 亿年前的起点' };
     }
     if (evoCurrent >= 0.20 && raycaster.intersectObject(cmbDisk, false).length > 0) {
@@ -1126,6 +1229,9 @@ export function createWorld(THREE, shared) {
     triggerAction,
     advanceStory,
     onEnter,
+    fitView,
+    onHold,
+    onRelease,
     update,
     onPointerMove,
     onClick,

@@ -17,6 +17,15 @@
     <meta name="apple-mobile-web-app-title" content="看本">
     <link rel="icon" type="image/png" href="static/icons/icon-192.png">
     <link rel="apple-touch-icon" href="static/icons/icon-192.png">
+    <script>
+        // 在首帧绘制前使用与 app.js 相同的主题，避免从作品集进入时闪白。
+        (function () {
+            var saved;
+            try { saved = localStorage.getItem('jmv-theme'); } catch (e) {}
+            var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.dataset.theme = saved || (dark ? 'dark' : 'light');
+        })();
+    </script>
     <link rel="stylesheet" href="static/css/app.css?v=0.3.13">
     <link rel="stylesheet" href="static/css/column-view.css?v=0.3.13">
     <link rel="stylesheet" href="static/css/index-page.css?v=0.3.13">

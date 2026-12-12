@@ -10,10 +10,10 @@ import { createOpticalPulseFX } from './avatar.js';
 export const WORLD_ORDER = ['bigbang', 'curvature', 'lensing', 'blackhole', 'lightcone'];
 
 const WORLD_SPECS = [
-  { id: 'bigbang', modulePath: './worlds/worldBigBang.js', factoryNames: ['createWorld', 'createBigBangWorld', 'default'] },
+  { id: 'bigbang', modulePath: './worlds/worldBigBang.js?v=15', factoryNames: ['createWorld', 'createBigBangWorld', 'default'] },
   { id: 'curvature', modulePath: './worlds/worldCurvature.js', factoryNames: ['createWorld', 'createCurvatureWorld', 'default'] },
   { id: 'lensing', modulePath: './worlds/worldLensing.js', factoryNames: ['createWorld', 'createLensingWorld', 'default'] },
-  { id: 'blackhole', modulePath: './worlds/worldBlackHole.js', factoryNames: ['createWorld', 'createBlackHoleWorld', 'default'] },
+  { id: 'blackhole', modulePath: './worlds/worldBlackHole.js?v=15', factoryNames: ['createWorld', 'createBlackHoleWorld', 'default'] },
   { id: 'lightcone', modulePath: './worlds/worldLightCone.js', factoryNames: ['createWorld', 'createLightConeWorld', 'default'] },
 ];
 
@@ -426,6 +426,10 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   let lastPointerX = 0;
   let lastPointerY = 0;
   let pointerTravel = 0;
+  let activePointer = null;
+  let holdTimer = 0;
+  let heldWorld = null;
+  let holdingKey = false;
 
   const tmpV1 = new THREE.Vector3();
   const tmpV2 = new THREE.Vector3();
@@ -442,6 +446,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   function applyWorldAspect(world) {
     if (!world || !world.camera) return;
     const aspect = viewportW / viewportH;
+    world.fitView?.(world, aspect);
     if (Math.abs(world.camera.aspect - aspect) > 1e-4) {
       world.camera.aspect = aspect;
       world.camera.updateProjectionMatrix();
@@ -591,6 +596,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   function enterWorldImmediate(targetId, { instantNarrative = false } = {}) {
     if (!worlds[targetId]) return;
+    cancelGesture();
     const prevWorld = worlds[activeId];
     const nextWorld = worlds[targetId];
 
@@ -635,23 +641,20 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     if (!worlds[targetId]) return;
     if (targetId === activeId && !transition && holdAtProgress === null) return;
 
+    cancelGesture();
     const fromId = activeId;
     const style = forcedStyle || getTransitionStyle(fromId, targetId);
     const duration = getTransitionDuration(style);
     const fromWorld = worlds[fromId];
     const toWorld = worlds[targetId];
 
+    // 先重置展开进度，再计算奇点位置，确保回到第一幕时两台相机对准同一处。
+    if (targetId === 'bigbang') {
+      toWorld.setParam?.(0.02);
+      paramValues.bigbang = 0.02;
+    }
     applyWorldAspect(fromWorld);
     applyWorldAspect(toWorld);
-
-    if (style === 'singularity-morph' && targetId === 'bigbang') {
-      // Always reset Act 1 to its solitary primordial Planck Point (even during held QA frames)
-      // so the expanded trumpet never washes out the morph!
-      if (typeof toWorld.setParam === 'function') {
-        toWorld.setParam(0.02);
-        paramValues.bigbang = 0.02;
-      }
-    }
 
     transition = {
       fromId,
@@ -695,6 +698,8 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     }
     const p = tr.progress;
 
+    fromWorld.fitView?.(fromWorld, viewportW / viewportH);
+    toWorld.fitView?.(toWorld, viewportW / viewportH);
     if (typeof fromWorld.update === 'function') fromWorld.update(dt, elapsed, buildWorldCtx(dt, elapsed, fromWorld));
     if (typeof toWorld.update === 'function') toWorld.update(dt, elapsed, buildWorldCtx(dt, elapsed, toWorld));
 
@@ -955,6 +960,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
       if (storyStep === 0 && storyTimer >= 2.2) {
         storyStep = 1;
         advanceStory();
+        getActiveWorld().playJets?.(2.6);
       } else if (storyStep === 1 && storyTimer >= 7.5) {
         storyStep = 2;
         startTransition('lightcone', 'horizon-dive');
@@ -1142,8 +1148,42 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     return handled;
   }
 
+  // 保留轻点、拖动和镜头切换。只有静止长按会交给支持此手势的场景。
+  function armHold() {
+    const world = getActiveWorld();
+    if (!world?.onHold || transition) return;
+    holdTimer = window.setTimeout(() => {
+      holdTimer = 0;
+      if (world !== getActiveWorld() || transition) return;
+      const ctx = buildWorldCtx(0, (performance.now() - startTime) / 1000, world);
+      if (!world.onHold(ctx)) return;
+      heldWorld = world;
+      if (autoStory) setAutoStory(false);
+    }, 260);
+  }
+
+  function finishHold(cancelled) {
+    window.clearTimeout(holdTimer);
+    holdTimer = 0;
+    if (!heldWorld) return false;
+    const world = heldWorld;
+    heldWorld = null;
+    world.onRelease(buildWorldCtx(0, (performance.now() - startTime) / 1000, world), cancelled);
+    return true;
+  }
+
+  function cancelGesture() {
+    finishHold(true);
+    holdingKey = false;
+    isDragging = false;
+    activePointer = null;
+    document.body.classList.remove('is-dragging');
+  }
+
   function handlePointerDown(ev) {
-    if (ev.button !== 0) return;
+    if (!ev.isPrimary || ev.button !== 0 || transition || holdingKey) return;
+    activePointer = ev.pointerId;
+    armHold();
     audio.unlock();
     updatePointerNdc(ev.clientX, ev.clientY);
     isDragging = true;
@@ -1155,6 +1195,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   }
 
   function handlePointerMove(ev) {
+    if (!ev.isPrimary || heldWorld || (isDragging && activePointer !== ev.pointerId)) return;
     updatePointerNdc(ev.clientX, ev.clientY);
 
     const world = getActiveWorld();
@@ -1166,6 +1207,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
       lastPointerX = ev.clientX;
       lastPointerY = ev.clientY;
       pointerTravel += Math.hypot(dx, dy);
+      if (pointerTravel >= 6) window.clearTimeout(holdTimer);
 
       if (!transition && world) {
         raycaster.setFromCamera(pointerVec, world.camera);
@@ -1216,7 +1258,9 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   }
 
   function handlePointerUp(ev) {
-    if (!isDragging) return;
+    if (!isDragging || activePointer !== ev.pointerId) return;
+    activePointer = null;
+    const held = finishHold(false);
     isDragging = false;
     dragConsumedByWorld = false;
     document.body.classList.remove('is-dragging');
@@ -1226,7 +1270,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
       // ignore
     }
 
-    if (pointerTravel < 6 && !transition) {
+    if (!held && pointerTravel < 6 && !transition) {
       if (autoStory) setAutoStory(false);
       updatePointerNdc(ev.clientX, ev.clientY);
       performRaycastClick(pointerNdc.x, pointerNdc.y);
@@ -1235,6 +1279,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   function handleWheel(ev) {
     ev.preventDefault();
+    if (holdingKey || isDragging) cancelGesture();
     audio.unlock();
     if (transition) return;
     if (autoStory) setAutoStory(false);
@@ -1256,11 +1301,11 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     keysDown.add(ev.code);
 
     // Silent power-user / QA shortcuts across all 5 acts
-    if (ev.key === '1') { goTo('bigbang', false); return; }
-    if (ev.key === '2') { goTo('curvature', false); return; }
-    if (ev.key === '3') { goTo('lensing', false); return; }
-    if (ev.key === '4') { goTo('blackhole', false); return; }
-    if (ev.key === '5') { goTo('lightcone', false); return; }
+    if (/^[1-5]$/.test(ev.key) && !ev.repeat && !transition) {
+      if (autoStory) setAutoStory(false);
+      goTo(WORLD_ORDER[Number(ev.key) - 1]);
+      return;
+    }
 
     if (ev.key === 'm' || ev.key === 'M') {
       const m = audio.toggleMute();
@@ -1268,16 +1313,25 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
       return;
     }
 
-    if (ev.code === 'Space') {
+    if (ev.code === 'Space' && !ev.target.closest('button')) {
       ev.preventDefault();
-      if (transition) return;
+      if (ev.repeat || transition || isDragging) return;
       if (autoStory) setAutoStory(false);
-      advanceStory();
+      if (getActiveWorld()?.onHold) {
+        holdingKey = true;
+        armHold();
+      } else {
+        advanceStory();
+      }
     }
   }
 
   function handleKeyUp(ev) {
     keysDown.delete(ev.code);
+    if (ev.code === 'Space' && holdingKey) {
+      holdingKey = false;
+      if (!finishHold(false) && !transition) advanceStory();
+    }
   }
 
   function handleResize() {
@@ -1294,6 +1348,8 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   canvas.addEventListener('pointerdown', handlePointerDown);
   window.addEventListener('pointermove', handlePointerMove);
   window.addEventListener('pointerup', handlePointerUp);
+  window.addEventListener('pointercancel', cancelGesture);
+  window.addEventListener('blur', cancelGesture);
   canvas.addEventListener('wheel', handleWheel, { passive: false });
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
@@ -1416,11 +1472,14 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   window.__COSMIC_DEBUG__ = debugApi;
 
   function dispose() {
+    cancelGesture();
     disposed = true;
     if (rafId !== null) window.cancelAnimationFrame(rafId);
     canvas.removeEventListener('pointerdown', handlePointerDown);
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerup', handlePointerUp);
+    window.removeEventListener('pointercancel', cancelGesture);
+    window.removeEventListener('blur', cancelGesture);
     canvas.removeEventListener('wheel', handleWheel);
     window.removeEventListener('keydown', handleKeyDown);
     window.removeEventListener('keyup', handleKeyUp);

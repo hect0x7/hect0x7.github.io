@@ -18,6 +18,7 @@ const SLUG_MAP = {
   'sakura-outfit-guide': LAYER.SAKURA,
   'momiji-style-guide': LAYER.MOMIJI,
   'jm-view-server': LAYER.COMIC,
+  'cosmic-spacetime': LAYER.RING,
 };
 
 export function slugToLayer(slug) {
@@ -73,78 +74,55 @@ function genRing(out, n, rng) {
   }
 }
 
-// ---------- 旗：素白樱瓣旗面 + 拔白留边中央赤日 + 随风化散飞花 ----------
+// 旗面由连续的樱白花簇组成，四边与赤日一起随布面起伏。
 function genFlag(out, n, rng) {
-  const W = 3.45, H = 1.76, R = 0.48, gap = 0.135, sunY = 0.10;
+  const H = 1.70, W = H * 1.5, R = H * 0.3, gap = 0.10;
   const petals = [];
-  const want = 2200;
-  let guard = 0;
-  while (petals.length < want && guard++ < 36000) {
-    // 右侧边缘渐次消散成飞花
-    const u = rng();
-    const x = (u - 0.5) * W;
-    if (u > 0.82 && rng() < (u - 0.82) * 4.2) continue;
-    const y = (rng() - 0.5) * H;
-    if (Math.hypot(x, y - sunY) < R + gap) continue;
+  while (petals.length < 2400) {
+    const x = (rng() - 0.5) * W, y = (rng() - 0.5) * H;
+    if (Math.hypot(x, y) < R + gap) continue;
     petals.push({ x, y, a: -0.15 + (rng() - 0.5) * 0.85, l: 0.042 + rng() * 0.032 });
   }
   for (let i = 0; i < n; i++) {
     const k = rng();
-    let x, y, z = 0, c;
+    let x, y, c;
     if (k < 0.32) {
-      // 中央叶燃成日：高密度赤日外环 + 内部红叶脉络聚焰
       const rim = rng();
-      let rr;
-      if (rim < 0.50) rr = R * (0.955 + rng() * 0.045);
-      else if (rim < 0.68) rr = R * (0.72 + rng() * 0.06);
-      else rr = R * Math.pow(rng(), 0.54);
+      const rr = R * (rim < 0.23 ? 0.955 + rng() * 0.045 : Math.sqrt(rng()));
       const a = rng() * TAU;
       x = Math.cos(a) * rr;
-      y = sunY + Math.sin(a) * rr;
-      z = gauss(rng) * 0.006;
-      c = rim < 0.50 ? (0.96 + rng() * 0.24) : (0.82 + rng() * 0.22);
-    } else if (k < 0.52) {
-      // 旗帜上下波浪轮廓边与左侧旗杆边，勾勒清晰旗形
-      const edge = rng();
-      if (edge < 0.18) {
-        x = -W * 0.5 + gauss(rng) * 0.008;
-        y = (rng() - 0.5) * H;
+      y = Math.sin(a) * rr;
+      c = rim < 0.23 ? (0.96 + rng() * 0.24) : (0.82 + rng() * 0.22);
+    } else if (k < 0.54) {
+      // 依边长分配粒子，四边的密度一致。
+      const sign = rng() < 0.5 ? -1 : 1;
+      const offset = rng() - 0.5;
+      const seam = gauss(rng) * 0.009;
+      if (rng() < H / (H + W)) {
+        x = sign * W * 0.5 + seam;
+        y = offset * H;
       } else {
-        const top = edge < 0.59 ? 1 : -1;
-        const u = Math.pow(rng(), 0.88) * 0.94;
-        x = (-0.5 + u) * W;
-        y = top * H * 0.5 + gauss(rng) * 0.010;
+        x = offset * W;
+        y = sign * H * 0.5 + seam;
       }
-      z = gauss(rng) * 0.008;
       c = 0.02 + rng() * 0.12;
-    } else if (k < 0.85) {
-      // 旗面内部樱白花瓣簇（与中央赤日保持纯净气隙）
+    } else {
       const p = petals[(rng() * petals.length) | 0];
-      const a = rng() * TAU, r = Math.sqrt(rng());
-      const lx = Math.cos(a) * r * p.l, ly = Math.sin(a) * r * p.l * 0.46;
+      const a = rng() * TAU, r = Math.sqrt(rng()) * p.l;
+      const lx = Math.cos(a) * r, ly = Math.sin(a) * r * 0.46;
       const ca = Math.cos(p.a), sa = Math.sin(p.a);
       x = p.x + lx * ca - ly * sa;
       y = p.y + lx * sa + ly * ca;
-      z = gauss(rng) * 0.010;
+      if (Math.abs(x) > W * 0.5 || Math.abs(y) > H * 0.5) {
+        x = p.x;
+        y = p.y;
+      }
       c = 0.03 + rng() * 0.18;
-    } else {
-      // 右端随风化散的两道流风花吹雪（细小花瓣沿风向流线渐次飘散，无生硬团块）
-      const s = rng();
-      const stream = rng() < 0.58 ? 1 : -1;
-      const x0 = W * (0.28 + Math.pow(s, 0.85) * 0.62);
-      const wave = Math.sin(s * 5.2 + (stream > 0 ? 0.3 : 2.4)) * 0.24;
-      const spread = (0.06 + s * 0.36) * gauss(rng);
-      const cx = x0;
-      const cy = stream * (0.18 + s * 0.28) * H + wave + spread;
-      const isRed = rng() < 0.36;
-      const ang = -0.25 + s * 1.4 + rng() * TAU;
-      const lx = (rng() * 2 - 1) * 0.036, ly = (rng() * 2 - 1) * 0.017;
-      x = cx + lx * Math.cos(ang) - ly * Math.sin(ang);
-      y = cy + lx * Math.sin(ang) + ly * Math.cos(ang);
-      z = gauss(rng) * (0.04 + s * 0.28);
-      c = isRed ? (0.86 + rng() * 0.24) : (0.04 + rng() * 0.18);
     }
-    out[i * 4] = x; out[i * 4 + 1] = y; out[i * 4 + 2] = z; out[i * 4 + 3] = c;
+    out[i * 4] = x;
+    out[i * 4 + 1] = y;
+    out[i * 4 + 2] = gauss(rng) * 0.008;
+    out[i * 4 + 3] = c;
   }
 }
 

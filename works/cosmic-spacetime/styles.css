@@ -250,6 +250,27 @@ html.layout-static .boot-curtain { display: none; }
   text-shadow: 0 1px 8px rgba(3, 5, 10, 0.9);
 }
 
+.act-links {
+  display: flex;
+  width: 100%;
+  gap: 4px;
+  pointer-events: auto;
+}
+.act-links a {
+  flex: 1;
+  text-align: center;
+  padding: 6px 0 2px;
+  font: 11px/1.4 var(--sans);
+  color: var(--ink-soft);
+  text-decoration: none;
+  border-top: 1px solid rgba(214,222,238,0.18);
+  transition: color .24s, border-color .24s;
+}
+.act-links a:is(:hover, :focus-visible, [aria-current]) {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 /* 右上角：声景胶囊 + 影院自动叙事胶囊 */
 .hud-top-right {
   position: fixed;

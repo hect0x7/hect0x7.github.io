@@ -8,6 +8,7 @@ const $ = (sel) => document.querySelector(sel);
 const hero = $(".hero");
 const heroPin = $(".hero-pin");
 const heroTitle = $("#heroTitle");
+const guide = $("#guide");
 const heroIndexList = $("#heroIndexList");
 const heroPreviewLink = $("#heroPreviewLink");
 const heroPreviewImg = $("#heroPreviewImg");
@@ -19,12 +20,21 @@ const track = $("#workGrid");
 const rail = $("#orbitRail");
 const snaps = $("#orbitSnaps");
 const about = $("#about");
+const aboutInner = $(".about-inner");
 const nowEl = $("#orbitNow");
 
 const N = WORKS.length;
-works.style.setProperty("--n", N);
+const ringIndex = WORKS.findIndex(work => work.slug === "cosmic-spacetime");
+// 轨道停靠点以屏为单位。滚动、吸附、目录跳转和自动播放共享位置。
+const stride = 0.7;
+const stopAt = (i) => 0.2 + i * stride;
+works.style.setProperty("--track-height", (stopAt(N - 1) + 1.3) * 100 + "svh");
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+function smoothStep(from, to, x) {
+  const t = clamp((x - from) / (to - from));
+  return t * t * (3 - 2 * t);
+}
 const pad2 = (n) => String(n).padStart(2, "0");
 const isStatic = () => root.classList.contains("layout-static");
 
@@ -65,13 +75,17 @@ let engine = null;
 let failed = false;
 let scrollAnim = null;
 let suppressFocusScroll = false;
+let entry = null;
 
 /* ---------------- 结构与度量 ---------------- */
 
 function collect() {
   items = Array.from(track.querySelectorAll(".orbit-item"));
   cards = items.map((li) => li.querySelector(".work-card"));
-  snaps.innerHTML = Array.from({ length: N }, (_, i) => `<i style="--i:${i}"></i>`).join("");
+  if (!isStatic()) cards.forEach(card => card.setAttribute("aria-keyshortcuts", "Space"));
+  snaps.innerHTML = Array.from({ length: N }, (_, i) => `<i style="top:${stopAt(i) * 100}svh"></i>`).join("");
+  st.hovered = -1;
+  st.focused = -1;
   if (isStatic()) clearOrbitStyles();
   st.active = -2;
   st.center = -1;
@@ -90,14 +104,25 @@ function clearOrbitStyles() {
   });
 }
 
+function heroFrame() {
+  // 目录折到标题下方时，把星系放在标题右侧，避开操作按钮。
+  const stacked = st.vw <= 960 && (st.vw <= 520 || st.svh > 550);
+  if (stacked && st.vw <= 520) return [0.79, 0.225, 0.53];
+  if (stacked) return [0.755, 0.31, 0.72];
+  return [0.514, 0.49, clamp(st.vw / st.svh * 0.535, 0.65, 0.93)];
+}
+
 function measureChars() {
   if (reduced || !heroTitle) return;
   heroPin.style.setProperty("--e", "0");
   const pin = heroPin.getBoundingClientRect();
-  const cx = pin.left + pin.width * 0.56;
-  const cy = pin.top + pin.height * 0.48;
-  heroTitle.querySelectorAll(".ch").forEach((ch) => {
-    const r = ch.getBoundingClientRect();
+  const [x, y] = heroFrame();
+  const cx = pin.left + pin.width * x;
+  const cy = pin.top + pin.height * y;
+  const letters = [...heroTitle.querySelectorAll(".ch")];
+  const boxes = letters.map(ch => ch.getBoundingClientRect());
+  letters.forEach((ch, i) => {
+    const r = boxes[i];
     ch.style.setProperty("--dx", clamp((r.left + r.width / 2 - cx) / pin.width, -0.6, 0.6).toFixed(3));
     ch.style.setProperty("--dy", clamp((r.top + r.height / 2 - cy) / pin.height, -0.6, 0.6).toFixed(3));
   });
@@ -122,14 +147,15 @@ function measure() {
 
 function sendSections() {
   if (!engine) return;
-  engine.setHeroAim(0.56, 0.48);
+  engine.setHeroAim(...heroFrame());
   const P = (y) => clamp(y / st.max);
   const heroSpan = isStatic() ? st.svh * 0.35 : Math.max(0, st.heroH - st.svh);
   const heroEnd = P(heroSpan);
   const worksA = Math.max(heroEnd, P(st.worksTop - (isStatic() ? st.svh * 0.25 : 0)));
   const worksB = Math.max(worksA, P(st.worksTop + st.worksH - st.svh));
   const aboutA = Math.max(worksB, P(st.aboutTop - (isStatic() ? st.svh * 0.2 : 0)));
-  engine.setSections({ hero: [0, heroEnd], works: [worksA, worksB], about: [aboutA, 1] });
+  const textBottom = (aboutInner.offsetTop + aboutInner.offsetHeight) / st.svh;
+  engine.setSections({ hero: [0, heroEnd], works: [worksA, worksB], about: [aboutA, 1], textBottom });
 }
 
 /* ---------------- 滚动派生 ---------------- */
@@ -142,9 +168,18 @@ function onScrollChange(y) {
   root.classList.toggle("is-scrolled", y > headerAt);
   if (engine) engine.setScroll(p);
 
+  // 作品退场之后，署名在天空处浮现，反向滚动时沿原路收起。
+  if (!isStatic() && y > st.aboutTop - 2 * st.svh) {
+    const remaining = Math.max(0, st.aboutTop - y);
+    const show = 1 - smoothStep(0.06, 0.43, remaining / st.svh);
+    aboutInner.style.setProperty("--reveal", show.toFixed(3));
+    aboutInner.style.setProperty("--lift", (-remaining + 18 * (1 - show)).toFixed(1) + "px");
+  }
+
   if (!reduced) {
     const range = isStatic() ? st.svh * 0.9 : Math.max(1, st.heroH - st.svh);
-    const e = clamp(y / range);
+    // 首屏保留阅读时间，在粒子铺开时再让标题隐去。
+    const e = smoothStep(0.04, 1, y / range);
     if (Math.abs(e - st.e) > 0.0001 || e === 0 || e === 1) {
       st.e = e;
       heroPin.style.setProperty("--e", e.toFixed(4));
@@ -158,10 +193,13 @@ function onScrollChange(y) {
   const rel = y - st.worksTop;
   st.enter = clamp((rel + st.svh) / st.svh);
   st.leave = clamp((rel - (st.worksH - st.svh)) / (0.6 * st.svh));
-  st.posTarget = clamp((rel - 0.2 * st.svh) / (0.7 * st.svh), 0, N - 1);
+  const at = clamp((rel / st.svh - stopAt(0)) / stride, 0, N - 1);
+  const i = Math.floor(at);
+  st.posTarget = i + smoothStep(0.06, 0.94, at - i);
   worksPin.style.setProperty("--enter", st.enter.toFixed(4));
   worksPin.style.setProperty("--leave", st.leave.toFixed(4));
-  if (reduced) st.pos = st.posTarget;
+  // 浏览器未保留整页缓存时，直接在恢复的滚动位置排好卡片。
+  if (reduced || root.classList.contains("restoring-orbit")) st.pos = st.posTarget;
   st.dirty = true;
 }
 
@@ -189,8 +227,7 @@ function syncRail(center) {
   if (center === st.center) return;
   st.center = center;
   if (nowEl) nowEl.textContent = pad2(center + 1);
-  const posEl = $("#autoplayPosition");
-  if (posEl) posEl.textContent = `${pad2(center + 1)} / ${pad2(N)}`;
+  if (autoplayPosEl) autoplayPosEl.textContent = `${pad2(center + 1)} / ${pad2(N)}`;
   rail.querySelectorAll(".rail-dot").forEach((b, i) => {
     if (i === center) b.setAttribute("aria-current", "true");
     else b.removeAttribute("aria-current");
@@ -208,6 +245,10 @@ function layoutOrbit() {
   const enterPitch = 4 + (1 - st.enter) * 18;
   const leaveY = st.leave * -18 * (st.svh / 100);
   const stageOp = clamp(1 - st.leave * 1.2);
+  // 星环下沿收拢侧卡。将居中位移平滑移到透视变换之前，恢复原来的环内构图。
+  const tuck = ringIndex < 0 ? 0 : 50 * (1 - smoothStep(0, 1, Math.abs(st.pos - ringIndex)));
+  const outer = (tuck - 50).toFixed(3);
+  const inner = (-tuck).toFixed(3);
   const opSpan = narrow ? 1.38 : mid ? 1.52 : 1.67;
   items.forEach((li, i) => {
     const d = i - st.pos;
@@ -220,29 +261,34 @@ function layoutOrbit() {
     const s = 0.87 + Math.max(0, 1 - ad * 0.9) * 0.19;
     const op = clamp((opSpan - ad) / 0.92) * stageOp;
     li.style.transform =
-      `perspective(1500px) translate3d(${x.toFixed(1)}px, ${yv.toFixed(1)}px, ${z.toFixed(1)}px) ` +
-      `rotateX(${enterPitch.toFixed(2)}deg) rotateY(${deg.toFixed(2)}deg) scale(${s.toFixed(4)}) translate(-50%, -50%)`;
+      `translate(${outer}%, ${outer}%) perspective(1500px) translate3d(${x.toFixed(1)}px, ${yv.toFixed(1)}px, ${z.toFixed(1)}px) ` +
+      `rotateX(${enterPitch.toFixed(2)}deg) rotateY(${deg.toFixed(2)}deg) scale(${s.toFixed(4)}) ` +
+      `translate(${inner}%, ${inner}%)`;
     li.style.zIndex = String(100 - Math.round(ad * 10));
     li.style.pointerEvents = op < 0.3 ? "none" : "";
     li.style.setProperty("--dim", Math.min(1, ad).toFixed(3));
     li.style.setProperty("--card-op", op.toFixed(3));
     li.classList.toggle("is-center", ad < 0.18);
   });
-  syncRail(st.navTarget >= 0 ? st.navTarget : Math.round(st.posTarget));
+  syncRail(Math.round(st.pos));
 }
 
 /* ---------------- 激活作品 ---------------- */
 
 function updateActive() {
-  let idx = -1;
-  if (st.hovered >= 0) idx = st.hovered;
-  else if (st.focused >= 0) idx = st.focused;
-  else if (isStatic()) idx = st.staticNearest;
-  else if (st.enter > 0.55 && st.leave < 0.5) idx = st.navTarget >= 0 ? st.navTarget : Math.round(st.posTarget);
-  if (idx === st.active) return;
-  st.active = idx;
-  cards.forEach((c, i) => c.classList.toggle("is-active", i === idx));
-  if (engine) engine.setActiveWork(idx);
+  // 滑动时以实际卡片位置驱动粒子，鼠标停在侧翼时才预览邻作。
+  const settled = Math.abs(st.pos - st.posTarget) < 0.005 && Math.abs(st.pos - st.center) < 0.025;
+  const preview = st.hovered >= 0 && !scrollAnim && ap.state !== "playing" && (isStatic() || settled);
+  let pos = st.pos;
+  if (press?.active) pos = press.index;
+  else if (preview) pos = st.hovered;
+  else if (isStatic()) pos = st.focused >= 0 ? st.focused : st.staticNearest;
+  const index = Math.round(pos);
+  if (index !== st.active) {
+    st.active = index;
+    cards.forEach((c, i) => c.classList.toggle("is-active", i === index));
+  }
+  if (engine) engine.setWorkPosition(pos, preview || !!press?.active);
 }
 
 /* ---------------- 主循环（按需 rAF，静止零空转） ---------------- */
@@ -300,6 +346,7 @@ function endJump() {
     scrollAnim = null;
   }
   st.navTarget = -1;
+  start();
   root.classList.remove("is-jumping");
 }
 
@@ -352,8 +399,7 @@ function scrollToWork(i, smooth = true) {
     return;
   }
   st.navTarget = idx;
-  syncRail(idx);
-  const targetY = st.worksTop + st.svh * (0.2 + idx * 0.7);
+  const targetY = st.worksTop + st.svh * stopAt(idx);
   animateScrollTo(targetY, smooth);
 }
 
@@ -361,6 +407,104 @@ const indexOf = (el) => {
   const card = el && el.closest ? el.closest(".work-card") : null;
   return card ? Number(card.dataset.index) : -1;
 };
+
+/* 单击沿原链接进入作品。长按时暂时让开卡片，拖动改变视角。 */
+const inspectTitle = $("#inspectTitle");
+const HOLD_MS = 380;
+track.style.setProperty("--hold-time", HOLD_MS + "ms");
+let press = null;
+let skipClick = false;
+
+// 手势从按下开始计时，首帧就绪前保留卡片，松手也不会误入作品。
+function holdCard() {
+  const { card, id } = press;
+  press.active = true;
+  if (id !== null && card.isConnected) card.setPointerCapture(id);
+  if (ap.state === "playing") pauseAutoplay();
+  showInspection();
+}
+
+function showInspection() {
+  if (!press?.active || !engine || !root.classList.contains("gl-ready")) return;
+  const { card, index } = press;
+  resetTilt(card);
+  inspectTitle.textContent = workTitle(WORKS[index], currentLangKey());
+  worksPin.classList.add("inspecting");
+  engine.setInspection(0, 0);
+  start();
+}
+
+function finishInspection(cancelled = false) {
+  if (!press) return;
+  const { id, card, active, timer } = press;
+  clearTimeout(timer);
+  card.classList.remove("is-pressing");
+  press = null;
+  if (id !== null) {
+    skipClick = active || cancelled;
+    if (card.hasPointerCapture(id)) card.releasePointerCapture(id);
+  }
+  if (!active) return;
+  worksPin.classList.remove("inspecting");
+  engine?.setInspection(null);
+  st.hovered = -1;
+  start();
+}
+
+function beginInspection(e, keyboard) {
+  const card = e.target.closest(".work-card");
+  if (!card || press || entry || isStatic()) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (keyboard) e.preventDefault();
+  endJump();
+  press = {
+    card, index: Number(card.dataset.index), id: keyboard ? null : e.pointerId,
+    x: e.clientX, y: e.clientY, active: false, timer: 0,
+  };
+  if (keyboard) holdCard();
+  else {
+    card.classList.add("is-pressing");
+    press.timer = setTimeout(holdCard, HOLD_MS);
+  }
+}
+
+function cancelInspection() { finishInspection(true); }
+
+track.addEventListener("pointerdown", (e) => {
+  if (e.isPrimary && e.button === 0) beginInspection(e, false);
+});
+track.addEventListener("dragstart", (e) => { if (press) e.preventDefault(); });
+track.addEventListener("contextmenu", (e) => { if (press && e.pointerType === "touch") e.preventDefault(); });
+track.addEventListener("lostpointercapture", (e) => {
+  if (press?.id === e.pointerId) cancelInspection();
+});
+window.addEventListener("pointerup", (e) => {
+  if (press?.id === e.pointerId) finishInspection();
+});
+window.addEventListener("pointercancel", (e) => {
+  if (press?.id === e.pointerId) cancelInspection();
+});
+// 松开时浏览器可能再派发一次 click，下一次按下或键盘激活仍保留原生行为。
+window.addEventListener("pointerdown", () => { skipClick = false; }, true);
+track.addEventListener("click", (e) => {
+  if (!skipClick || !e.detail) return;
+  skipClick = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+track.addEventListener("keydown", (e) => {
+  if (e.code === "Space") {
+    if (!e.repeat) beginInspection(e, true);
+    if (press) e.preventDefault();
+  } else if (press) cancelInspection();
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space" && press?.id === null) finishInspection();
+});
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") cancelInspection(); });
+window.addEventListener("blur", cancelInspection);
+window.addEventListener("scroll", cancelInspection, { passive: true });
+window.addEventListener("pagehide", cancelInspection);
 
 function resetTilt(card) {
   const body = card.querySelector(".card-body");
@@ -370,7 +514,7 @@ function resetTilt(card) {
 }
 
 track.addEventListener("pointerover", (e) => {
-  if (e.pointerType !== "mouse") return;
+  if (press?.active || e.pointerType !== "mouse") return;
   const i = indexOf(e.target);
   if (i >= 0 && st.hovered !== i) {
     st.hovered = i;
@@ -390,7 +534,7 @@ track.addEventListener("pointerout", (e) => {
 });
 
 track.addEventListener("pointermove", (e) => {
-  if (e.pointerType !== "mouse") return;
+  if (press?.active || e.pointerType !== "mouse") return;
   const card = e.target.closest(".work-card");
   if (!card) return;
   const r = card.getBoundingClientRect();
@@ -417,6 +561,7 @@ track.addEventListener("focusin", (e) => {
 });
 
 track.addEventListener("focusout", (e) => {
+  if (press?.id === null) cancelInspection();
   if (!e.relatedTarget || !track.contains(e.relatedTarget)) {
     if (st.focused !== -1) {
       st.focused = -1;
@@ -431,7 +576,7 @@ rail.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (isStatic() || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (guide.open || isStatic() || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   if (e.target.closest("input, select, textarea, [contenteditable]")) return;
   const worksVisible = st.enter > 0.5 && st.leave < 0.55;
@@ -461,20 +606,70 @@ window.addEventListener("touchstart", () => { if (scrollAnim || st.navTarget >= 
 window.addEventListener("scroll", start, { passive: true });
 
 // 指针 → 引擎（GL 约定：右、上为正）
-const norm = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
+const norm = (e) => [(e.clientX / root.clientWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
+
+// 拖动时只牵引沿途的粒子。触屏滚动由浏览器接管。
+const gravityCue = $("#gravityCue");
+let gravityPointer = null;
+let fromCue = false;
+function gravityAim() {
+  const [x, y] = heroFrame();
+  return [2 * x - 1, 1 - 2 * y];
+}
+
+function stopGravity(cancelled) {
+  if (gravityPointer === null) return;
+  gravityPointer = null;
+  root.classList.remove("holding-gravity");
+  engine?.releaseGravity(cancelled);
+}
 
 window.addEventListener("pointermove", (e) => {
+  if (press?.id === e.pointerId) {
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (e.pointerType === "mouse" && !e.buttons) return cancelInspection();
+    if (press.active) {
+      const reach = Math.min(innerWidth, innerHeight) * 0.46;
+      engine?.setInspection(-dx / reach, dy / reach);
+    } else if (Math.hypot(dx, dy) > 10) cancelInspection();
+    return;
+  }
   if (!engine) return;
   const [nx, ny] = norm(e);
   engine.setPointer(nx, ny);
+  if (e.pointerId === gravityPointer) {
+    if (e.pointerType === "mouse" && !e.buttons) return stopGravity(true);
+    if (fromCue && e.clientY < innerHeight * 0.84) fromCue = false;
+    if (!fromCue) engine.holdGravity(nx, ny);
+  }
 }, { passive: true });
 
 window.addEventListener("pointerdown", (e) => {
-  if (!engine || e.button > 0) return;
-  if (e.target.closest("a, button, input, select, textarea, label")) return;
-  const [nx, ny] = norm(e);
-  engine.pulse(nx, ny);
+  if (guide.open || entry || !engine || !root.classList.contains("gl-ready") || isStatic() || !e.isPrimary || e.button !== 0 || gravityPointer !== null) return;
+  fromCue = gravityCue.contains(e.target);
+  if (!fromCue && e.target.closest("a,button,input,select,textarea,label,.site-header,.guide")) return;
+  gravityPointer = e.pointerId;
+  root.classList.add("holding-gravity");
+  engine.holdGravity(...(fromCue ? gravityAim() : norm(e)));
 }, { passive: true });
+
+window.addEventListener("pointerup", (e) => {
+  if (gravityPointer === e.pointerId) stopGravity(false);
+});
+window.addEventListener("pointercancel", (e) => {
+  if (gravityPointer === e.pointerId) stopGravity(true);
+});
+window.addEventListener("blur", () => stopGravity(true));
+gravityCue.addEventListener("keydown", (e) => {
+  if (e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  if (e.repeat || !engine || !root.classList.contains("gl-ready") || isStatic() || gravityPointer !== null) return;
+  gravityPointer = "keyboard";
+  root.classList.add("holding-gravity");
+  engine.holdGravity(...gravityAim());
+});
+gravityCue.addEventListener("keyup", () => { if (gravityPointer === "keyboard") stopGravity(false); });
+gravityCue.addEventListener("blur", () => { if (gravityPointer === "keyboard") stopGravity(true); });
 
 let resizeTimer = 0;
 window.addEventListener("resize", () => {
@@ -487,12 +682,14 @@ window.addEventListener("resize", () => {
 });
 
 function syncEnginePause() {
-  if (engine) engine.setPaused(document.hidden);
+  if (engine) engine.setPaused(document.hidden || !!entry || guide.open);
 }
 
 document.addEventListener("visibilitychange", () => {
   syncEnginePause();
   if (document.hidden) {
+    cancelInspection();
+    stopGravity(true);
     if (typeof ap !== "undefined" && ap.state === "playing") pauseAutoplay("paused");
     stop();
   } else {
@@ -533,7 +730,7 @@ function selectHeroPreview(idx, withPulse = false) {
   const title = workTitle(w, lang);
   if (heroPreviewLink) heroPreviewLink.href = workHref(w);
   if (heroPreviewImg) {
-    heroPreviewImg.src = w.cover;
+    if (heroPreviewImg.getAttribute("src") !== w.cover) heroPreviewImg.src = w.cover;
     heroPreviewImg.alt = title;
   }
   if (heroPreviewNum) heroPreviewNum.textContent = num;
@@ -577,6 +774,7 @@ function renderHeroIndex() {
 }
 
 document.addEventListener("home:render", () => {
+  cancelInspection();
   renderHeroIndex();
   if (typeof syncAutoplayUi === "function") syncAutoplayUi();
   collect();
@@ -585,7 +783,7 @@ document.addEventListener("home:render", () => {
   setTimeout(measureChars, 1600); // 入场动画结束后重测字符位置
 });
 
-/* ---------------- 自动播放巡览（参考作品 1） ---------------- */
+/* ---------------- 自动播放 ---------------- */
 const autoplayStartBtn = $("#autoplayStart");
 const autoplayDock = $("#autoplayDock");
 const autoplayToggleBtn = $("#autoplayToggle");
@@ -598,7 +796,10 @@ const ap = {
   speed: 1,
   stepIdx: 0,
   raf: 0,
-  holdTimer: 0,
+  elapsed: 0,
+  fromY: 0,
+  pausedY: 0,
+  pausedHeight: 0,
 };
 
 function apText(key) {
@@ -608,36 +809,35 @@ function apText(key) {
 
 function getAutoplayWaypoints() {
   const list = [];
-  for (let i = 0; i < N; i++) {
+  WORKS.forEach((_, i) => {
     list.push({
-      label: `${String(i + 1).padStart(2, "0")} / ${String(N).padStart(2, "0")}`,
-      moveMs: i === 0 ? 1500 : 1200,
-      holdMs: 2400,
+      label: `${pad2(i + 1)} / ${pad2(N)}`,
+      moveMs: i === 0 ? 2350 : 1950,
+      holdMs: 3300,
       getY: () => {
-        if (isStatic() && cards[i]) {
-          const r = cards[i].getBoundingClientRect();
-          return clamp(scrollY + r.top + r.height / 2 - innerHeight / 2, 0, st.max);
-        }
-        return clamp(st.worksTop + st.svh * (0.2 + i * 0.7), 0, st.max);
+        if (!isStatic()) return st.worksTop + st.svh * stopAt(i);
+        const r = cards[i].getBoundingClientRect();
+        return clamp(scrollY + r.top + r.height / 2 - innerHeight / 2, 0, st.max);
       },
     });
-  }
-  list.push({
-    label: "ABOUT",
-    moveMs: 1400,
-    holdMs: 0,
-    getY: () => clamp(st.aboutTop, 0, st.max),
   });
+  list.push({ label: "ABOUT", moveMs: 1850, holdMs: 0, getY: () => clamp(st.aboutTop, 0, st.max) });
   return list;
 }
 
 function syncAutoplayUi() {
   const playing = ap.state === "playing";
   root.classList.toggle("is-autoplaying", playing);
-  if (autoplayStartBtn) autoplayStartBtn.setAttribute("aria-pressed", String(playing));
+  const action = playing ? "autoplayPause" : ap.state === "ended" ? "autoplayReplay" :
+    ap.state === "paused" ? "autoplayResume" : "autoplayStart";
+  if (autoplayStartBtn) {
+    autoplayStartBtn.setAttribute("aria-pressed", String(playing));
+    autoplayStartBtn.setAttribute("aria-label", apText(action));
+  }
+  if (autoplayCloseBtn) autoplayCloseBtn.setAttribute("aria-label", apText("autoplayClose"));
   if (autoplayToggleBtn) {
     autoplayToggleBtn.setAttribute("aria-pressed", String(playing));
-    autoplayToggleBtn.setAttribute("aria-label", apText(playing ? "autoplayPaused" : "autoplayStart") || "Autoplay");
+    autoplayToggleBtn.setAttribute("aria-label", apText(action));
   }
   if (autoplayDock) {
     autoplayDock.dataset.state = ap.state;
@@ -645,95 +845,72 @@ function syncAutoplayUi() {
   }
   if (autoplayStateLabel) {
     const key =
-      ap.state === "playing" ? "autoplayPlaying" :
       ap.state === "paused" ? "autoplayPaused" :
       ap.state === "ended" ? "autoplayEnded" : "autoplayStart";
     autoplayStateLabel.textContent = apText(key);
   }
 }
 
-function clearAutoplayTimers() {
-  if (ap.raf) { cancelAnimationFrame(ap.raf); ap.raf = 0; }
-  if (ap.holdTimer) { clearTimeout(ap.holdTimer); ap.holdTimer = 0; }
-}
-
 function pauseAutoplay(nextState = "paused") {
-  clearAutoplayTimers();
   if (ap.state === "idle" && nextState === "paused") return;
+  cancelAnimationFrame(ap.raf);
+  ap.pausedY = scrollY;
+  ap.pausedHeight = st.svh;
   ap.state = nextState;
   syncAutoplayUi();
 }
 
-function runAutoplayStep(idx) {
-  const steps = getAutoplayWaypoints();
-  if (ap.state !== "playing" || idx >= steps.length) {
-    ap.state = "ended";
-    syncAutoplayUi();
-    return;
-  }
-  ap.stepIdx = idx;
-  const step = steps[idx];
-  if (autoplayPosEl) autoplayPosEl.textContent = step.label;
-
-  const startY = scrollY;
-  const targetY = step.getY();
-  if (reduced) {
-    window.scrollTo({ top: targetY, behavior: "instant" });
-    if (idx >= steps.length - 1) {
-      ap.state = "ended";
-      syncAutoplayUi();
-    } else {
-      ap.holdTimer = setTimeout(() => runAutoplayStep(idx + 1), Math.max(800, step.holdMs / ap.speed));
-    }
-    return;
-  }
-
-  let progress = 0;
-  let lastT = performance.now();
-
-  const tick = (now) => {
-    if (ap.state !== "playing") return;
-    const dt = Math.min(64, Math.max(0, now - lastT));
-    lastT = now;
-    const dur = Math.max(240, step.moveMs / ap.speed);
-    progress = clamp(progress + dt / dur, 0, 1);
-    const e = progress < 0.5 ? 4 * progress * progress * progress : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-    window.scrollTo({ top: startY + (targetY - startY) * e, behavior: "instant" });
-    if (progress < 1) {
-      ap.raf = requestAnimationFrame(tick);
-    } else {
-      ap.raf = 0;
-      if (idx >= steps.length - 1) {
-        ap.state = "ended";
-        syncAutoplayUi();
-      } else {
-        ap.holdTimer = setTimeout(() => runAutoplayStep(idx + 1), Math.max(500, step.holdMs / ap.speed));
-      }
-    }
-  };
-  ap.raf = requestAnimationFrame(tick);
-}
-
+// 移动和停留共用播放时钟，暂停保留镜头进度，切换倍速立即生效。
 function startOrResumeAutoplay() {
-  clearAutoplayTimers();
+  endJump();
   measure();
   const steps = getAutoplayWaypoints();
-  let startIdx = 0;
-  if (ap.state === "paused" && ap.stepIdx < steps.length) {
-    // 若暂停时仍在奔向当前目标（距离 > 6px），继续完成当前项而不是跳过
-    if (steps[ap.stepIdx].getY() - scrollY > 6) {
-      startIdx = ap.stepIdx;
-    } else {
-      const next = steps.findIndex((s) => s.getY() > scrollY + 40);
-      startIdx = next >= 0 ? next : 0;
+  const resume = ap.state === "paused" && Math.abs(scrollY - ap.pausedY) < 3 &&
+    ap.stepIdx < steps.length && ap.pausedHeight === st.svh;
+  if (!resume) {
+    ap.stepIdx = Math.max(0, steps.findIndex((s) => s.getY() > scrollY + 6));
+    if (scrollY >= st.aboutTop - 6) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      ap.stepIdx = 0;
     }
-  } else if (scrollY > st.worksTop && scrollY < st.aboutTop - 60) {
-    const next = steps.findIndex((s) => s.getY() > scrollY + 40);
-    startIdx = next >= 0 ? next : 0;
+    ap.fromY = scrollY;
+    ap.elapsed = 0;
   }
   ap.state = "playing";
   syncAutoplayUi();
-  runAutoplayStep(startIdx);
+  let lastT = performance.now();
+  let previous = -1;
+  const tick = (now) => {
+    if (ap.state !== "playing") return;
+    const step = steps[ap.stepIdx];
+    if (previous !== ap.stepIdx && autoplayPosEl && (isStatic() || ap.stepIdx === steps.length - 1 || ap.stepIdx === 0)) {
+      autoplayPosEl.textContent = step.label;
+    }
+    previous = ap.stepIdx;
+    const move = reduced ? 0 : step.moveMs;
+    // 首次编译着色器或低帧率长任务结束后，保留停留时间，避免跳过整件作品。
+    ap.elapsed += clamp(now - lastT, 0, 250) * ap.speed;
+    lastT = now;
+    // 冷启动时卡片照常入场，粒子出画后再计停留时间。驱动异常也不让播放一直等。
+    if (ap.elapsed > move && step.holdMs && now < 6000 && !isStatic() && !root.classList.contains("gl-ready")) {
+      ap.elapsed = move;
+    }
+    const p = move ? smoothStep(0, move, ap.elapsed) : 1;
+    const to = step.getY();
+    const y = Math.round(ap.fromY + (to - ap.fromY) * p);
+    if (Math.abs(y - scrollY) > 0.5) window.scrollTo({ top: y, behavior: "instant" });
+    if (ap.elapsed >= move + step.holdMs) {
+      if (ap.stepIdx === steps.length - 1) {
+        pauseAutoplay("ended");
+        return;
+      }
+      ap.stepIdx++;
+      ap.fromY = to;
+      ap.elapsed -= move + step.holdMs;
+    }
+    ap.raf = requestAnimationFrame(tick);
+  };
+  ap.raf = requestAnimationFrame(tick);
 }
 
 function toggleAutoplay() {
@@ -765,10 +942,193 @@ window.addEventListener("wheel", (e) => interruptIfPlaying(e, true), { passive: 
 window.addEventListener("touchstart", (e) => interruptIfPlaying(e, false), { passive: true });
 window.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") interruptIfPlaying(e, false); }, { passive: true });
 window.addEventListener("keydown", (e) => {
+  if (e.key === " " && e.target.closest("button, a")) return;
   if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "PageDown", "PageUp", "Home", "End", "Space", " "].includes(e.key)) {
     interruptIfPlaying(e, true);
   }
 });
+
+/* ---------------- 操作提示 ---------------- */
+// 悬停用非模态浮层，不改变焦点、滚动或播放状态。点按和键盘仍可打开对话框。
+let guideAnchor = null;
+let dismissGuideTimer = 0;
+function hideHint() {
+  clearTimeout(dismissGuideTimer);
+  if (!guideAnchor) return;
+  guideAnchor.removeAttribute("aria-expanded");
+  guideAnchor = null;
+  guide.hidePopover();
+  guide.removeAttribute("popover");
+}
+
+function leaveHint() {
+  if (!guideAnchor) return;
+  clearTimeout(dismissGuideTimer);
+  dismissGuideTimer = setTimeout(hideHint, 195);
+}
+
+function previewGuide(e) {
+  if (e.pointerType !== "mouse" || e.buttons || !guide.showPopover ||
+      guide.open || entry || isStatic() || press) return;
+  clearTimeout(dismissGuideTimer);
+  if (guideAnchor === e.currentTarget) return;
+  hideHint();
+  guideAnchor = e.currentTarget;
+  guideAnchor.setAttribute("aria-expanded", "true");
+  guide.popover = "manual";
+  // 原生 dialog 弹出时会自动聚焦关闭按钮，悬停预览要保留当前焦点。
+  guide.inert = true;
+  try { guide.showPopover(); } finally { guide.inert = false; }
+  // 优先放在首屏按钮旁、作品标题下。空间不够时只在面板内滚动。
+  const rect = guideAnchor.getBoundingClientRect();
+  const edge = 10;
+  const inWorks = works.contains(guideAnchor);
+  const room = (root.clientWidth - st.cardW) * 0.5 - rect.left - edge;
+  guide.style.setProperty("--hint-width", inWorks && room >= 280 ? Math.floor(room) + "px" : "100%");
+  guide.style.removeProperty("--hint-height");
+  guide.scrollTop = 0;
+  const width = guide.offsetWidth;
+  const right = root.clientWidth - edge - width;
+  const height = guide.offsetHeight;
+  const below = innerHeight - rect.bottom - edge;
+  const above = rect.top - edge;
+  let x = rect.left;
+  let y;
+  if (inWorks || (rect.right > right && rect.left < width + edge)) {
+    const down = below >= height || below >= above;
+    const limit = Math.floor(down ? below : above);
+    guide.style.setProperty("--hint-height", limit + "px");
+    y = down ? rect.bottom : rect.top - Math.min(limit, height);
+  } else {
+    x = rect.right <= right ? rect.right : rect.left - width;
+    y = clamp(rect.top - height * 0.28, edge, innerHeight - edge - height);
+  }
+  guide.style.setProperty("--hint-x", clamp(x, edge, right) + "px");
+  guide.style.setProperty("--hint-y", y + "px");
+}
+
+function openGuide() {
+  if (guide.open || isStatic() || entry) return;
+  hideHint();
+  if (ap.state === "playing") pauseAutoplay();
+  endJump();
+  stopGravity(true);
+  cancelInspection();
+  guide.showModal();
+  syncEnginePause();
+}
+
+document.querySelectorAll(".guide-toggle").forEach(button => {
+  button.addEventListener("pointermove", previewGuide);
+  button.addEventListener("pointerleave", leaveHint);
+  button.addEventListener("click", openGuide);
+});
+guide.addEventListener("pointerenter", () => clearTimeout(dismissGuideTimer));
+guide.addEventListener("pointerleave", leaveHint);
+guide.addEventListener("click", e => {
+  if (guideAnchor) {
+    if (e.target.closest("button")) hideHint();
+  } else if (e.target === guide || e.target.closest("button")) guide.close();
+});
+guide.addEventListener("close", syncEnginePause);
+window.addEventListener("scroll", hideHint, { passive: true });
+window.addEventListener("resize", hideHint);
+window.addEventListener("blur", hideHint);
+document.addEventListener("home:render", hideHint);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" || e.key === "Tab") hideHint();
+  if (e.key !== "?" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (guide.open) guide.close();
+  else openGuide();
+});
+
+/* ---------------- 从封面进入原作 ---------------- */
+
+function clearEntry() {
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  entry.end.onfinish = null;
+  entry.dispose?.();
+  entry.scene.remove();
+  entry = null;
+  syncEnginePause();
+}
+
+function enterWork(e, createWorkEntry) {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const link = e.target.closest("a.work-card, #heroPreviewLink");
+  if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download") || link.origin !== location.origin) return;
+  if (entry) return e.preventDefault();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const work = WORKS[link === heroPreviewLink ? heroPreviewIdx : Number(link.dataset.index)];
+  if (!work) return;
+  const href = link.href;
+  let shot;
+  try {
+    shot = createWorkEntry(link, work.slug, engine?.drawInfall);
+  } catch (err) {
+    console.warn("[home] 跳过作品转场", err);
+  }
+  if (!shot) return;
+  e.preventDefault();
+  endJump();
+  stopGravity(true);
+  if (ap.state === "playing") pauseAutoplay();
+
+  // 跳转前不预取原作。计时器保证动画意外挂起时，原链接仍可使用。
+  const navigate = () => {
+    if (entry !== shot) return;
+    clearTimeout(shot.timer);
+    shot.end.onfinish = null;
+    shot.timer = setTimeout(clearEntry, 4000);
+    location.assign(href);
+  };
+  hideHint();
+  entry = shot;
+  shot.end.onfinish = navigate;
+  shot.timer = setTimeout(navigate, shot.end.effect.getComputedTiming().endTime + 620);
+  syncEnginePause();
+}
+
+// 动效是可选增强，模块尚未到达或加载失败时保留原生链接。
+const entryModule = !reduced && Element.prototype.animate
+  ? import("./home3d/entry.js?v=2").then(mod => {
+      document.addEventListener("click", e => enterWork(e, mod.createWorkEntry));
+      return mod;
+    }).catch(err => console.warn("[home] 跳过作品转场", err))
+  : null;
+
+function warmEntry() {
+  // 首页首帧就绪后再准备黑洞，避免在文档解析阶段启动第二个 WebGL 上下文。
+  entryModule?.then(mod => {
+    if (!mod || failed) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    const gl = canvas.getContext("webgl2", { alpha: true, depth: false, antialias: false });
+    if (gl) mod.prepareBlackHole(gl);
+  }).catch(err => console.warn("[home] 入口使用简化引力效果", err));
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!entry || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape") clearEntry();
+  if (["Enter", " ", "Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+window.addEventListener("pagehide", clearEntry);
+if (root.classList.contains("restoring-orbit")) {
+  window.addEventListener("pageshow", () => {
+    requestAnimationFrame(() => {
+      onScrollChange(scrollY);
+      root.classList.remove("restoring-orbit");
+      start();
+    });
+  }, { once: true });
+}
 
 /* ---------------- 引擎 ---------------- */
 
@@ -779,16 +1139,21 @@ function readingAnchor() {
   if (y < st.aboutTop - st.svh * 0.5) return { sec: "works", i: isStatic() ? Math.max(0, st.staticNearest) : Math.round(st.pos) };
   return { sec: "about" };
 }
-
 function degrade(err) {
   if (failed) return;
   failed = true;
   console.warn("[home] WebGL 引擎不可用，已切换为静态版式：", err);
+  if (ap.state === "playing") pauseAutoplay();
+  stopGravity(true);
+  cancelInspection();
   const old = engine;
   engine = null;
   const anchor = readingAnchor();
   root.classList.remove("gl-ready");
   root.classList.add("no-gl", "layout-static");
+  hideHint();
+  if (guide.open) guide.close();
+  cards.forEach(card => card.removeAttribute("aria-keyshortcuts"));
   clearOrbitStyles();
   measure();
   start();
@@ -806,20 +1171,23 @@ async function bootEngine() {
   if (root.classList.contains("no-gl")) return;
   let mod;
   try {
-    mod = await import("./home3d/engine.js?v=15");
+    mod = await import("./home3d/engine.js?v=22");
   } catch (err) {
     degrade(err);
     return;
   }
   let instance;
   try {
-    instance = mod.createHome3D(document.getElementById("cosmos"), {
-      works: WORKS.map((w) => ({ slug: w.slug, cover: w.cover })),
+    instance = await mod.mountHome3D(document.getElementById("cosmos"), {
+      works: WORKS.map(({ slug }) => ({ slug })),
       theme: resolveTheme(root.dataset.theme),
       heroMode: "1b",
       reducedMotion: reduced,
       onReady: () => {
-        if (!failed) root.classList.add("gl-ready");
+        if (failed || root.classList.contains("gl-ready")) return;
+        root.classList.add("gl-ready");
+        showInspection();
+        warmEntry();
       },
       onFail: (err) => degrade(err),
     });
@@ -834,6 +1202,8 @@ async function bootEngine() {
     return;
   }
   engine = instance;
+  showInspection();
+  engine.setTheme(resolveTheme(root.dataset.theme));
   sendSections();
   engine.setScroll(clamp(scrollY / st.max));
   st.active = -2;
@@ -844,6 +1214,7 @@ async function bootEngine() {
 /* ---------------- 启动 ---------------- */
 
 renderHeroIndex();
+syncAutoplayUi();
 collect();
 measure();
 start();
