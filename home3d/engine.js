@@ -1,11 +1,8 @@
 // 赤日奇点 / Crimson Singularity —— 首页 WebGL2 引擎
 // 纯 WebGL2 + GLSL + 原生 ES module，无任何第三方依赖。
-import * as S from './shaders.js?v=22';
-import { LAYER, LAYER_COUNT, slugToLayer, buildStaticLayers, buildTextLayer, buildNoiseData } from './motifs.js?v=15';
+import * as S from './shaders.js?v=23';
+import { TEX_W, TEX_H, MAX_N, LAYER, LAYER_COUNT, slugToLayer, buildStaticLayers, buildTextLayer, buildNoiseData } from './motifs.js?v=16';
 
-const TEX_W = 256;
-const TEX_H = 256;
-const MAX_N = TEX_W * TEX_H;
 const NOISE_SIZE = 256;
 const IGNITION_START = 0.22;
 const IGNITION_END = 1.22;
@@ -574,7 +571,7 @@ export function createHome3D(canvas, opts = {}) {
       sunScr = [sc[0] / sc[3] * 0.5 + 0.5, sc[1] / sc[3] * 0.5 + 0.5, sunR * st.ignite * proj[5] / sc[3] * 0.5];
     }
 
-    // 海面、日轮和星环共用相机平面上的锚点。横屏的署名在左侧，竖屏留出标题高度。
+    // 海面、行星和星环共用相机平面上的锚点。横屏的署名在左侧，竖屏留出标题高度。
     const portrait = 1 - smooth(0.76, 1.55, aspect);
     const ceiling = lerp(0.78, 1 - st.sections.textBottom - 0.035, portrait);
     const seaY = clamp(lerp(0.285, 0.33, portrait), 0.22, Math.max(0.22, ceiling - 0.23));
@@ -766,6 +763,7 @@ export function createHome3D(canvas, opts = {}) {
     const sunVis = st.ignite;
     {
       const P = R.bg; gl.useProgram(P.p);
+      gl.uniform2fv(P.u.uOrbitTilt, F.orbitTilt);
       gl.uniform1i(P.u.uNoise, 3);
       gl.uniform3fv(P.u.uCamPos, F.pos); gl.uniform3fv(P.u.uCamR, F.r); gl.uniform3fv(P.u.uCamU, F.up); gl.uniform3fv(P.u.uCamF, F.f);
       gl.uniform2f(P.u.uTanHalf, F.tanY * F.aspect, F.tanY);
@@ -1092,68 +1090,6 @@ export function createHome3D(canvas, opts = {}) {
   }
 
   initGL().catch(fail);
-  return api;
-}
-
-// 只在主页面取一次已加载字体的字形，传给离屏画布，避免工作线程回退到系统字体。
-export async function mountHome3D(canvas, opts) {
-  if (document.fonts?.load && !document.fonts.check('700 248px "Space Grotesk"')) {
-    const font = document.fonts.load('700 248px "Space Grotesk"');
-    try {
-      await Promise.race([font, new Promise(resolve => setTimeout(resolve, 500))]);
-    } catch (err) {
-      console.warn('[home3d] 字形使用系统字体', err);
-    }
-  }
-  const textLayer = buildTextLayer(MAX_N);
-  if (!canvas.transferControlToOffscreen || !window.Worker) {
-    return createHome3D(canvas, { ...opts, textLayer });
-  }
-
-  // 先等模块可用再交出画布。模块被拦截时仍可在原画布上渲染。
-  let worker;
-  let surface;
-  try {
-    worker = new Worker(new URL('./renderer.js?v=3', import.meta.url), { type: 'module' });
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('离屏渲染线程未响应')), 4500);
-      worker.onmessage = ({ data }) => {
-        clearTimeout(timeout);
-        if (data === 'ready') resolve();
-        else reject(new Error('离屏画布不可用'));
-      };
-      worker.onerror = event => {
-        clearTimeout(timeout);
-        reject(event);
-      };
-    });
-    surface = canvas.transferControlToOffscreen();
-  } catch (err) {
-    worker?.terminate();
-    console.warn('[home3d] 使用主线程渲染', err);
-    return createHome3D(canvas, { ...opts, textLayer });
-  }
-
-  const viewport = () => ({
-    width: canvas.clientWidth, height: canvas.clientHeight, dpr: devicePixelRatio,
-    coarse: matchMedia('(pointer: coarse)').matches,
-  });
-  const { onReady, onFail, ...options } = opts;
-  worker.onerror = (event) => onFail(new Error(event.message));
-  worker.onmessage = ({ data }) => {
-    if (data === 'painted') onReady();
-    else if (data.error) onFail(new Error(data.error));
-  };
-  worker.postMessage(['init', surface, { ...options, viewport: viewport(), textLayer }], [surface, textLayer.buffer]);
-  const send = (method, ...args) => worker.postMessage([method, ...args]);
-  const resize = () => send('resize', viewport());
-  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
-  observer?.observe(canvas);
-  const api = { resize, destroy() { observer?.disconnect(); worker.terminate(); } };
-  for (const method of ['setScroll', 'setSections', 'setHeroAim', 'setHeroMode', 'setPointer', 'pulse',
-    'holdGravity', 'releaseGravity', 'setInspection', 'setWorkPosition', 'setTheme', 'setPaused', 'drawInfall']) {
-    api[method] = (...args) => send(method, ...args);
-  }
   return api;
 }
 

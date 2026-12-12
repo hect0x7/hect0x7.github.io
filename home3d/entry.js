@@ -142,7 +142,7 @@ export function createWorkEntry(link, slug, drawInfall) {
   scene.setAttribute("aria-hidden", "true");
   scene.addEventListener("wheel", e => e.preventDefault(), { passive: false });
   if (space) {
-    scene.style.width = w + "px";
+    scene.style.width = "100vw";
     return enterBlackHole(scene, link, rect, drawInfall);
   }
   if (slug === "jm-view-server") {

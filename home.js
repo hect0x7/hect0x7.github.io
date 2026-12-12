@@ -73,6 +73,8 @@ let items = [];
 let cards = [];
 let engine = null;
 let failed = false;
+let startupTimer = 0;
+let attempt = 0;
 let scrollAnim = null;
 let suppressFocusScroll = false;
 let entry = null;
@@ -173,7 +175,9 @@ function onScrollChange(y) {
     const remaining = Math.max(0, st.aboutTop - y);
     const show = 1 - smoothStep(0.06, 0.43, remaining / st.svh);
     aboutInner.style.setProperty("--reveal", show.toFixed(3));
-    aboutInner.style.setProperty("--lift", (-remaining + 18 * (1 - show)).toFixed(1) + "px");
+    // 隐形署名留在原位，避免覆盖作品区的操作提示和卡片。
+    const lift = show > 0 ? -remaining + 18 * (1 - show) : 0;
+    aboutInner.style.setProperty("--lift", lift.toFixed(1) + "px");
   }
 
   if (!reduced) {
@@ -634,7 +638,8 @@ window.addEventListener("pointermove", (e) => {
     } else if (Math.hypot(dx, dy) > 10) cancelInspection();
     return;
   }
-  if (!engine) return;
+  // 切换目录预览时不向星系施力，主动拖动仍可以经过目录。
+  if (!engine || (gravityPointer === null && e.target.closest?.(".hero-index"))) return;
   const [nx, ny] = norm(e);
   engine.setPointer(nx, ny);
   if (e.pointerId === gravityPointer) {
@@ -682,7 +687,13 @@ window.addEventListener("resize", () => {
 });
 
 function syncEnginePause() {
-  if (engine) engine.setPaused(document.hidden || !!entry || guide.open);
+  const paused = document.hidden || !!entry || guide.open;
+  engine?.setPaused(paused);
+  clearTimeout(startupTimer);
+  // 只计可见、允许渲染的时间，切到后台或打开提示不会误报失败。
+  if (!paused && !failed && !root.classList.contains("gl-ready") && !root.classList.contains("no-gl")) {
+    startupTimer = setTimeout(() => handleEngineFailure(new Error("等待星系首帧超时")), 15000);
+  }
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -704,7 +715,6 @@ document.addEventListener("home:theme", (e) => {
 
 /* ---------------- 首屏右侧交互作品索引与封面预览 ---------------- */
 let heroPreviewIdx = Math.max(0, WORKS.length - 1);
-let lastHoverPulse = 0;
 
 function currentLangKey() {
   const l = (document.documentElement.lang || "zh").toLowerCase();
@@ -721,7 +731,7 @@ function workHref(w) {
   return w.href || `works/${w.slug}/`;
 }
 
-function selectHeroPreview(idx, withPulse = false) {
+function selectHeroPreview(idx) {
   const w = WORKS[idx];
   if (!w) return;
   heroPreviewIdx = idx;
@@ -740,13 +750,6 @@ function selectHeroPreview(idx, withPulse = false) {
       li.classList.toggle("is-active", i === idx);
     });
   }
-  if (withPulse && engine) {
-    const now = performance.now();
-    if (now - lastHoverPulse > 420) {
-      lastHoverPulse = now;
-      engine.pulse(0.32, 0.14 - idx * 0.08);
-    }
-  }
 }
 
 function renderHeroIndex() {
@@ -764,13 +767,14 @@ function renderHeroIndex() {
       `<span class="hero-index-title"></span>` +
       `<span class="hero-index-year">${w.year || ""}</span>`;
     btn.querySelector(".hero-index-title").textContent = workTitle(w, lang);
-    btn.addEventListener("mouseenter", () => selectHeroPreview(i, true));
-    btn.addEventListener("focus", () => selectHeroPreview(i, false));
+    const preview = () => selectHeroPreview(i);
+    btn.addEventListener("mouseenter", preview);
+    btn.addEventListener("focus", preview);
     btn.addEventListener("click", () => scrollToWork(i, true));
     li.appendChild(btn);
     heroIndexList.appendChild(li);
   });
-  selectHeroPreview(clamp(heroPreviewIdx, 0, WORKS.length - 1), false);
+  selectHeroPreview(clamp(heroPreviewIdx, 0, WORKS.length - 1));
 }
 
 document.addEventListener("home:render", () => {
@@ -1045,10 +1049,14 @@ document.addEventListener("keydown", e => {
 
 /* ---------------- 从封面进入原作 ---------------- */
 
+function disarmEntry(shot) {
+  clearTimeout(shot.timer);
+  shot.end.onfinish = null;
+}
+
 function clearEntry() {
   if (!entry) return;
-  clearTimeout(entry.timer);
-  entry.end.onfinish = null;
+  disarmEntry(entry);
   entry.dispose?.();
   entry.scene.remove();
   entry = null;
@@ -1079,10 +1087,11 @@ function enterWork(e, createWorkEntry) {
 
   // 跳转前不预取原作。计时器保证动画意外挂起时，原链接仍可使用。
   const navigate = () => {
-    if (entry !== shot) return;
-    clearTimeout(shot.timer);
-    shot.end.onfinish = null;
-    shot.timer = setTimeout(clearEntry, 4000);
+    if (entry !== shot || shot.navigating) return;
+    disarmEntry(shot);
+    shot.navigating = true;
+    // 即使由超时保护发起跳转，也让最后一帧盖住首页，直到新文档接手。
+    if (shot.end.playState !== "finished") shot.end.finish();
     location.assign(href);
   };
   hideHint();
@@ -1094,7 +1103,7 @@ function enterWork(e, createWorkEntry) {
 
 // 动效是可选增强，模块尚未到达或加载失败时保留原生链接。
 const entryModule = !reduced && Element.prototype.animate
-  ? import("./home3d/entry.js?v=2").then(mod => {
+  ? import("./home3d/entry.js?v=3").then(mod => {
       document.addEventListener("click", e => enterWork(e, mod.createWorkEntry));
       return mod;
     }).catch(err => console.warn("[home] 跳过作品转场", err))
@@ -1113,13 +1122,25 @@ function warmEntry() {
 
 document.addEventListener("keydown", (e) => {
   if (!entry || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "Escape") clearEntry();
+  if (e.key === "Escape") {
+    if (entry.navigating) window.stop();
+    clearEntry();
+  }
   if (["Enter", " ", "Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) {
     e.preventDefault();
     e.stopPropagation();
   }
 }, true);
-window.addEventListener("pagehide", clearEntry);
+// 离页时浏览器仍可能展示旧文档的合成帧，等从往返缓存恢复后再撤下转场。
+window.addEventListener("pagehide", () => {
+  if (entry) disarmEntry(entry);
+});
+window.addEventListener("pageshow", e => {
+  if (e.persisted) clearEntry();
+});
+window.navigation?.addEventListener("navigateerror", () => {
+  if (entry?.navigating) clearEntry();
+});
 if (root.classList.contains("restoring-orbit")) {
   window.addEventListener("pageshow", () => {
     requestAnimationFrame(() => {
@@ -1139,9 +1160,21 @@ function readingAnchor() {
   if (y < st.aboutTop - st.svh * 0.5) return { sec: "works", i: isStatic() ? Math.max(0, st.staticNearest) : Math.round(st.pos) };
   return { sec: "about" };
 }
-function degrade(err) {
+function handleEngineFailure(err) {
   if (failed) return;
+  clearTimeout(startupTimer);
+  if (engine?.offscreen && !root.classList.contains("gl-ready")) {
+    // 画布已交给工作线程。首帧失败时换回普通画布，保留当前位置与用户选择。
+    console.warn("[home] 切换到主线程绘制首帧", err);
+    engine.destroy();
+    engine = null;
+    const canvas = $("#cosmos");
+    canvas.replaceWith(canvas.cloneNode(false));
+    bootEngine(true);
+    return;
+  }
   failed = true;
+  root.dataset.scene = "static";
   console.warn("[home] WebGL 引擎不可用，已切换为静态版式：", err);
   if (ap.state === "playing") pauseAutoplay();
   stopGravity(true);
@@ -1167,38 +1200,41 @@ function degrade(err) {
   }
 }
 
-async function bootEngine() {
+async function bootEngine(forceMain = false) {
   if (root.classList.contains("no-gl")) return;
-  let mod;
-  try {
-    mod = await import("./home3d/engine.js?v=22");
-  } catch (err) {
-    degrade(err);
-    return;
-  }
+  const id = ++attempt;
+  const current = () => !failed && id === attempt;
+  syncEnginePause();
   let instance;
   try {
-    instance = await mod.mountHome3D(document.getElementById("cosmos"), {
+    const { mountHome3D } = await import("./home3d/mount.js?v=1");
+    if (!current()) return;
+    instance = await mountHome3D($("#cosmos"), {
       works: WORKS.map(({ slug }) => ({ slug })),
       theme: resolveTheme(root.dataset.theme),
       heroMode: "1b",
       reducedMotion: reduced,
-      onReady: () => {
-        if (failed || root.classList.contains("gl-ready")) return;
+      onDrawing() {
+        if (current()) root.dataset.scene = "painting";
+      },
+      onReady() {
+        if (!current() || root.classList.contains("gl-ready")) return;
+        clearTimeout(startupTimer);
         root.classList.add("gl-ready");
+        delete root.dataset.scene;
         showInspection();
         warmEntry();
       },
-      onFail: (err) => degrade(err),
-    });
+      onFail(err) {
+        if (current()) handleEngineFailure(err);
+      },
+    }, forceMain);
   } catch (err) {
-    degrade(err);
+    if (current()) handleEngineFailure(err);
     return;
   }
-  if (failed) {
-    if (instance) {
-      try { instance.destroy(); } catch (destroyErr) { console.warn("[home] destroy 异常：", destroyErr); }
-    }
+  if (!current()) {
+    instance.destroy();
     return;
   }
   engine = instance;

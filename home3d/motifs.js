@@ -2,6 +2,10 @@
 // 每个图层是 TEX_W*TEX_H 个 RGBA32F 纹素，第 i 个纹素对应第 i 个粒子在该母题下的参数。
 // 点按序随机生成，因此只绘制前 N 个粒子时依然是均匀子集（供自适应降粒子数使用）。
 
+export const TEX_W = 256;
+export const TEX_H = 256;
+export const MAX_N = TEX_W * TEX_H;
+
 export const LAYER = {
   TEXT: 0,
   RING: 1,

@@ -219,7 +219,7 @@ Tgt motifT(int m, int id, ivec2 tc, float t){
       orbit.y *= 0.50;
       orbit.yz = rot(uOrbitTilt.x) * orbit.yz;
       orbit.xy = rot(uOrbitTilt.y) * orbit.xy;
-      // 远摄压缩轨道的纵深，保留日轮前后两侧的遮挡关系。
+      // 远摄压缩轨道的纵深，保留行星前后两侧的遮挡关系。
       vec3 normal = cross(uTextRight, uTextUp);
       vec3 axis = uTextRight * orbit.x + uTextUp * orbit.y + normal * orbit.z * 0.21;
       return Tgt(uOrbit.xyz + axis * uOrbit.w, ring.w, 0.36 + 0.21*rnd(id,32), 6.6);
@@ -540,7 +540,8 @@ void main(){
   vec2 delta = (screen - uDusk.xy) * vec2(uAspect, 1.0);
   float limb = length(delta - vec2(0.0, uDusk.w)) - uDusk.z;
   float skyMask = smoothstep(0.0, 0.012, delta.y);
-  float diskMask = max(orbit * step(0.0, dot(p-uOrbit.xyz, cross(uTextRight,uTextUp))), smoothstep(-0.002, 0.004, limb));
+  float nearRing = orbit * step(0.0, dot(p-uOrbit.xyz, cross(uTextRight,uTextUp)));
+  float diskMask = max(nearRing, smoothstep(-0.002, 0.004, limb));
   float horMask = mix(1.0, skyMask * diskMask * mix(0.55, 1.0, orbit), uHorizon);
   vec2 ndcP = clip.xy/clip.w;
   float leftSpace = smoothstep(-0.48, 0.18, ndcP.x);
@@ -570,6 +571,12 @@ void main(){
 
   vColL = mix(light, vec3(0.66, 0.31, 0.29), 0.24*(1.0 - max(uWorksW, uStarW)));
   vAL = clamp(b*energy*uIntensity*wBoostL*horMask*(1.0 + heat*0.35)*readability, 0.0, 0.92);
+
+  // 浅色主题下，前环掠过暗色球面时从墨色过渡到暖金。
+  float crossing = nearRing * (1.0 - smoothstep(-0.08, 0.025, limb/uDusk.z));
+  vec3 gilt = mix(vec3(1.0,0.88,0.61), vec3(1.0,0.51,0.28), smoothstep(0.25,0.95,c));
+  vColL = mix(vColL, gilt, crossing);
+  vAL = min(0.92, vAL*(1.0+0.8*crossing));
 
   // 星环按各自的深度和轨道半径卷入入口，与前景黑洞共用投影中心。
   if (uInfall.z > 0.0) {
@@ -625,6 +632,7 @@ uniform vec3 uSunPos;
 uniform float uSunR;
 uniform float uHeroMode; // 0 赤环，1 樱白与枫红的双臂星系
 uniform float uSunVis;
+uniform vec2 uOrbitTilt;
 uniform vec2 uRes;
 
 float h31(vec3 p){ p = fract(p*vec3(443.897,441.423,437.195)); p += dot(p, p.yzx+19.19); return fract((p.x+p.y)*p.z); }
@@ -651,6 +659,57 @@ vec3 stars(vec3 rd){
   return acc;
 }
 
+// 逆向还原星环倾角，把球面坐标转到行星赤道系。
+vec3 planet(vec2 q, float t, float px) {
+  vec3 n = vec3(q, sqrt(max(0.0, 1.0-dot(q,q))));
+  vec3 axis = n;
+  axis.xy = rot(-uOrbitTilt.y) * axis.xy;
+  axis.yz = rot(-uOrbitTilt.x) * axis.yz;
+  float lat = axis.y;
+  float lon = dot(axis.xz,axis.xz) < 1e-8 ? 0.0 : atan(axis.x,axis.z) / TAU;
+
+  // 各纬度的风速略有差别，随时间弯曲云带，保持经度接缝连续。
+  float phase = t * 0.0046;
+  float drift = phase + 0.019*sin(t*0.17+lat*19.0) + 0.012*cos(lat*11.0-t*0.21);
+  vec2 uv = vec2(lon-drift,lat);
+  vec3 flow = textureLod(uNoise,uv*vec2(1.0,1.8),0.0).rgb - 0.5;
+  // 风暴中心跨过经度接缝时，取到中心的最短距离。
+  vec2 vortex = vec2(fract(lon-phase+0.56)-0.5,lat-0.04)*vec2(22.0,9.9);
+  float dist = length(vortex);
+  float outer = exp(-dist*dist*0.57);
+  vortex = rot(3.4*outer) * vortex;
+  float y = lat + dot(flow.rg,vec2(0.055,0.031))+vortex.y*0.154*outer;
+  vec2 jet = vec2(uv.x*2.0+0.1*outer*vortex.x, y*2.3+0.03*flow.g);
+  vec2 swirls = textureLod(uNoise,jet,0.0).rg - 0.5;
+  y += 0.047*swirls.r + 0.016*swirls.g;
+  float grain = textureLod(uNoise,jet*vec2(3.0,3.3),0.0).b - 0.5;
+  float detail = smoothstep(0.0,0.5,n.z)*(1.0-smoothstep(0.007,0.022,px));
+  float band = 0.5 + 0.20*cos(y*13.0+0.15) - 0.12*sin(y*24.0-0.8);
+  band += 0.114*sin(y*47.0+0.4) + 0.11*flow.g + 0.18*swirls.r;
+  band += detail*(0.053*cos(y*82.0+grain) + 0.18*grain + 0.026*sin(y*148.0));
+  band -= 0.18*smoothstep(0.62,0.98,abs(y));
+  vec3 albedo = mix(vec3(0.34,0.115,0.078),vec3(0.98,0.735,0.476),smoothstep(-0.05,1.09,band));
+
+  float core = dist + 0.16*swirls.x + 0.105*grain;
+  float curl = 0.5 + 0.5*sin(13.0*core + vortex.x*4.0 + vortex.y*2.0);
+  vec3 storm = vec3(0.69,0.176,0.10) + 0.17*swirls.x + 0.087*curl;
+  albedo = mix(albedo, storm, 0.89*(1.0-smoothstep(0.34,0.94,core)));
+  albedo += vec3(0.18,0.13,0.08)*curl*(1.0-smoothstep(0.0,0.35,abs(core-1.0)));
+
+  float mu = dot(n,normalize(vec3(-0.86,0.53,-0.48)));
+  float day = pow(0.5*(mu+sqrt(mu*mu+0.016)),0.72);
+  float edge = pow(1.0-n.z,3.1);
+  float rim = smoothstep(-0.35,0.88,mu);
+  float shade = 1.0 - 0.31*(1.0-smoothstep(0.016,0.065,abs(lat+0.205)));
+  vec3 night = vec3(0.033,0.022,0.042)+albedo*(0.106+day*0.82);
+  night *= shade;
+  night += vec3(0.136,0.028,0.019)*pow(max(-n.y,0.0),2.1);
+  night += edge*(vec3(0.135,0.039,0.022)+vec3(0.80,0.43,0.174)*rim);
+  vec3 dayInk = vec3(0.087,0.067,0.096)+albedo*(0.285+0.85*day)*shade;
+  dayInk += edge*rim*vec3(0.19,0.12,0.08);
+  return mix(night,dayInk,uTheme);
+}
+
 // 水平视线与海面相交。远处波纹在地平线收紧，反射由海面法线打碎。
 vec3 sunset(vec3 field){
   vec2 p = (vUv - uDusk.xy) * vec2(uRes.x / uRes.y, 1.0);
@@ -673,22 +732,19 @@ vec3 sunset(vec3 field){
   cloud = smoothstep(0.56,0.94,cloud);
   float thin = exp(-abs(r-1.0)*120.0);
   float rim = exp(-abs(r-1.0)*26.0);
-  float diskGrain = texture(uNoise,q*0.85+vec2(t*0.006,0.0)).b;
-  // 入夜后，暮色只在海平线附近铺开，保留水纹和日轮的暗面。
+  // 海平线的暖光照亮行星下缘，朝向光源的一侧保留一线金色。
   vec3 darkSky = field + vec3(0.148,0.024,0.029)*haze*(0.37+scatter);
   darkSky += vec3(0.10,0.021,0.042)*scatter*exp(-max(0.0,y)*3.6)*(0.32+cloud);
   darkSky += vec3(0.33,0.054,0.044)*(0.30*glow+0.11*exp(-r*0.85));
-  vec3 disk = mix(vec3(0.456,0.071,0.059),vec3(0.125,0.025,0.036),smoothstep(-1.0,0.78,q.y));
-  disk *= (0.79 + 0.21*diskGrain) * (1.0 - 0.18*cloud);
-  darkSky = mix(darkSky,disk,sun);
-  darkSky += vec3(0.61,0.154,0.112)*(thin*0.72 + rim*0.19);
   darkSky *= 1.0 - 0.20*cloud*haze;
   vec3 ink = vec3(0.68,0.21,0.18);
   vec3 paper = mix(field,vec3(0.87,0.66,0.55),haze*(0.13+0.38*scatter));
-  paper = mix(paper, mix(ink,vec3(0.93,0.47,0.30),0.6*haze + 0.14*diskGrain), sun);
-  paper += 0.09*vec3(1.0,0.79,0.53)*thin;
-
   vec3 sky = mix(darkSky, paper, uTheme);
+  float lit = smoothstep(-0.46,0.94,-0.75*q.x+0.63*q.y);
+  sky += (1.0-uTheme) * lit * vec3(0.57,0.27,0.105) * (0.49*thin + 0.37*rim);
+  if (r < 1.0 + edge) sky = mix(sky, planet(q, t, px / radius), sun);
+  float corona = exp(-abs(r-1.0)*76.0);
+  sky += vec3(0.32,0.06,0.032)*corona*(1.0-uTheme)*(0.42+0.58*lit);
   float crest = exp(-abs(y)*310.0);
   vec3 highlight = mix(vec3(0.29,0.062,0.043),vec3(-0.14,-0.16,-0.18),uTheme);
   if (y > px) return sky + highlight*crest*(0.35+scatter);
@@ -714,6 +770,7 @@ vec3 sunset(vec3 field){
   vec3 wash = field * (0.97-0.12*exp(-depth*8.0)) - vec3(0.06)*glints;
   wash = mix(wash,ink,clamp(broad*0.40+line*glints,0.0,0.84));
   wash += vec3(0.15)*flash;
+  sea += vec3(0.073,0.041,0.016) * broad * (0.19 + glints);
   sea = mix(sea,wash,uTheme);
   sea = mix(mix(vec3(0.015,0.011,0.017),field,uTheme),sea,falloff);
   return mix(sea,sky,smoothstep(-px,px,y)) + highlight*crest*(0.35+scatter);
