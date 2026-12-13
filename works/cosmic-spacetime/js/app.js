@@ -1,5 +1,4 @@
-// Pure Cinema Narrative HUD Controller for 《时空织物 · 一束光子的 138 亿年》(v4 — 5 Pure Astrophysics Acts)
-// Zero workbench chrome, zero chapter dock, zero exposed sliders, zero floating ball clutter.
+import { controls, caption } from './locales.js?v=1';
 import { createAudioEngine } from './audio.js';
 import { createCosmicEngine } from './engine.js?v=15';
 
@@ -38,7 +37,6 @@ const ACT_META = {
 
 async function boot() {
   const isStatic = document.documentElement.classList.contains('layout-static');
-  if (isStatic) return;
 
   const els = {
     canvas: document.getElementById('stageCanvas'),
@@ -62,6 +60,7 @@ async function boot() {
   let lineSwapTimer = null;
   let cueRevealTimer = null;
   let isAutoStory = false;
+  let hoverText = '';
 
   function applyNarrative(line, cue, { instant = false } = {}) {
     const nextLine = typeof line === 'string' ? line.trim() : '';
@@ -76,12 +75,12 @@ async function boot() {
       currentLine = nextLine;
       if (lineSwapTimer) window.clearTimeout(lineSwapTimer);
       if (instant) {
-        els.narrativeLine.textContent = nextLine;
+        els.narrativeLine.textContent = caption(nextLine);
         els.narrativeLine.classList.remove('is-fading');
       } else {
         els.narrativeLine.classList.add('is-fading');
         lineSwapTimer = window.setTimeout(() => {
-          els.narrativeLine.textContent = nextLine;
+          els.narrativeLine.textContent = caption(nextLine);
           els.narrativeLine.classList.remove('is-fading');
         }, 260);
       }
@@ -94,12 +93,12 @@ async function boot() {
         els.narrativeCue.classList.add('is-hidden');
         els.narrativeCue.textContent = '';
       } else if (instant) {
-        els.narrativeCue.textContent = nextCue;
+        els.narrativeCue.textContent = caption(nextCue);
         els.narrativeCue.classList.remove('is-hidden');
       } else {
         els.narrativeCue.classList.add('is-hidden');
         cueRevealTimer = window.setTimeout(() => {
-          els.narrativeCue.textContent = nextCue;
+          els.narrativeCue.textContent = caption(nextCue);
           els.narrativeCue.classList.remove('is-hidden');
         }, lineChanged ? 1200 : 320);
       }
@@ -115,7 +114,7 @@ async function boot() {
     });
     const meta = ACT_META[actId] || ACT_META.bigbang;
     if (els.chapterTitle) {
-      els.chapterTitle.textContent = (worldInfo && worldInfo.title) || meta.title;
+      els.chapterTitle.textContent = caption(worldInfo?.title || meta.title);
     }
     if (els.chapterSub) {
       els.chapterSub.textContent = meta.sub;
@@ -123,9 +122,10 @@ async function boot() {
   }
 
   function syncHoverLabel(label) {
-    if (!els.hoverPartPill) return;
+    if (!els.hoverPartPill || label === hoverText) return;
+    hoverText = label;
     if (label) {
-      els.hoverPartPill.textContent = label;
+      els.hoverPartPill.textContent = caption(label);
       els.hoverPartPill.classList.add('is-visible');
     } else {
       els.hoverPartPill.classList.remove('is-visible');
@@ -145,9 +145,35 @@ async function boot() {
       els.btnAutoStory.setAttribute('aria-pressed', String(isAutoStory));
     }
     if (els.autoStoryLabel) {
-      els.autoStoryLabel.textContent = isAutoStory ? '暂停叙事' : '自动叙事';
+      els.autoStoryLabel.textContent = caption(isAutoStory ? '暂停叙事' : '自动叙事');
+      const copy = controls[Portfolio.lang];
+      els.btnAutoStory.title = isAutoStory ? copy.pause : copy.play;
     }
   }
+
+  Portfolio.onLanguage(lang => {
+    const copy = controls[lang];
+    document.title = copy.name + ' — hect0x7';
+    document.querySelector('meta[name="description"]').content = copy.description;
+    document.querySelector('.boot-label').textContent = copy.boot;
+    document.querySelector('.static-fallback').setAttribute('aria-label', copy.fallback);
+    document.querySelector('.static-title').textContent = copy.name;
+    document.querySelector('.static-desc').textContent = copy.unavailable + ' ' + copy.description;
+    document.querySelector('.static-back').textContent = copy.back;
+    if (isStatic) return;
+    els.canvas.setAttribute('aria-label', copy.canvas);
+    document.querySelector('.act-links').setAttribute('aria-label', copy.chapters);
+    els.chapters.forEach((el, index) => { el.textContent = copy.links[index]; });
+    els.btnAudio.setAttribute('aria-label', copy.sound);
+    els.btnAudio.title = copy.sound + ' (M)';
+    syncAutoStoryUI(isAutoStory);
+    const meta = ACT_META[document.body.dataset.act];
+    els.chapterTitle.textContent = caption(meta.title);
+    els.narrativeLine.textContent = caption(currentLine || meta.line);
+    els.narrativeCue.textContent = caption(currentLine ? currentCue : meta.cue);
+    els.hoverPartPill.textContent = caption(hoverText);
+  });
+  if (isStatic) return;
 
   const audio = createAudioEngine();
 
@@ -223,6 +249,7 @@ async function boot() {
 
 boot().catch((err) => {
   console.error('[cosmic-spacetime] Boot failed:', err);
+  document.documentElement.classList.add('layout-static');
   const curtain = document.getElementById('bootCurtain');
   if (curtain) curtain.classList.add('is-done');
 });

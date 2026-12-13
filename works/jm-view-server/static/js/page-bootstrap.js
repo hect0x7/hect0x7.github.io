@@ -68,7 +68,23 @@
     var defaultPath = vfs.defaultPath || '/';
     var params = new URLSearchParams(window.location.search);
     var requestedPath = params.get('path') || defaultPath;
-    var listing = mock.listDirectory(requestedPath, false);
+    var listing;
+    // 静态演示在虚拟书库中查找目录。带参数的链接、首页按钮和历史导航优先。
+    if (!window.location.search && !window.location.hash &&
+        performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
+      try {
+        var enabled = localStorage.getItem('jmv-restore-directory');
+        var recent = JSON.parse(localStorage.getItem('jmv-recent'));
+        var saved = JSON.parse(localStorage.getItem('jmv-recent-position'));
+        if (enabled !== '0' && enabled !== 'false' && Array.isArray(recent) &&
+            typeof recent[0] === 'string' && recent[0] && recent[0] !== defaultPath &&
+            (!saved || saved.root === defaultPath)) {
+          listing = mock.listDirectory(recent[0], true);
+          if (listing) history.replaceState(history.state, '', location.pathname + '?' + new URLSearchParams({path: listing.path}));
+        }
+      } catch (error) { listing = null; }
+    }
+    if (!listing) listing = mock.listDirectory(requestedPath, false);
     var curPath = listing.path;
 
     var curText = document.getElementById('currentPathText');

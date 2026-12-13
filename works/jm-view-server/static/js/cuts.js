@@ -142,7 +142,7 @@
     $('newCut').hidden = !cut;
     $('cancelNewCut').hidden = !!cut || !previousId;
     $('cutHero').hidden = $('cutTimeline').hidden = !cut;
-    $('cutSetup').hidden = !!cut;
+    $('cutGuide').hidden = $('cutSetup').hidden = !!cut;
     $('cutMissing').hidden = true;
     history.replaceState(history.state, '', cut ? './cuts.html?cut=' + cut.id : './cuts.html');
     if (switched) {
@@ -169,8 +169,9 @@
     $('readCut').setAttribute('aria-disabled', String(unavailable));
     if (unavailable) $('readCut').removeAttribute('href');
     else $('readCut').href = './jm_view.html?cut=' + cut.id;
-    $('cutIntro').hidden = !!cut.items.length || !favorites?.length;
-    $('cutTip').hidden = !cut.items.length;
+    $('cutTip').textContent = !cut.clips ? '插入空白页可以对齐双页。' :
+      cut.items.length > 1 ? '拖动左边的序号调整顺序，点片段修改页码。' :
+        '点片段可以重新选页。再加一段，就能拖动序号排序。';
     items.replaceChildren(...cut.items.map(row));
   }
 
@@ -260,7 +261,7 @@
   $('newCut').addEventListener('click', () => {
     previousId = current.id;
     render(null);
-    $('cutSourceTitle').focus({preventScroll: true});
+    (favorites?.length ? $('cutSourceTitle') : $('cutGuide').querySelector('h2')).focus({preventScroll: true});
   });
   $('cancelNewCut').addEventListener('click', () => switchTo(previousId));
   $('createEmptyCut').addEventListener('click', () => nameCut(false));
@@ -293,11 +294,11 @@
     const state = $('cutSourceState');
     const more = $('moreCutSources');
     sources.classList.toggle('is-expanded', full);
-    $('cutSourceTitle').textContent = current ? '从收藏添加片段' : total ? '选一张收藏，开始新选集' : '从收藏创建选集';
-    $('cutSourceHint').hidden = !total;
-    $('cutSourceHint').textContent = current ? '点一张收藏，选取这一页、连续几页或整本。' :
-      '从原本中选一页、一段或整本。不同作品的片段可以排在一起，直接阅读或导出 CBZ。';
-    if (current) $('cutIntro').hidden = !!current.items.length || !total;
+    $('cutSourceTitle').textContent = current ? '从收藏添加片段' : '点一张收藏图';
+    $('cutSourceTitle').parentElement.hidden = !total;
+    $('cutSteps').hidden = !!current;
+    $('cutSourceHint').hidden = !total || !current;
+    $('cutSourceHint').textContent = '点收藏图选页，再点「添加片段」接到末尾。';
     $('retryCutSources').hidden = !sourceError;
     $('noCutSources').hidden = !favorites || !!total;
     toggle.hidden = !current || total <= 3;
@@ -322,7 +323,7 @@
       choice.type = 'button';
       choice.title = item.path;
       choice.dataset.source = item.path;
-      choice.setAttribute('aria-label', '选取片段，' + item.label);
+      choice.setAttribute('aria-label', '选择页码，' + item.label);
       const picture = art(thumbnail(item.path));
       const image = picture.querySelector('img');
       image.addEventListener('error', () => { picture.textContent = '预览不可用'; }, {once: true});

@@ -39,7 +39,7 @@
       <form>
         <header>
           <span class="cut-picker-symbol">${mark}</span>
-          <h2 id="cutPickerTitle">${edit ? '调整片段' : '选择页码'}</h2>
+          <h2 id="cutPickerTitle">${edit ? '修改片段页码' : '选择要加入的页'}</h2>
           <button class="btn btn-ghost btn-icon" type="button" data-dismiss aria-label="关闭">${icon('x')}</button>
         </header>
         <fieldset hidden>
@@ -50,6 +50,7 @@
               <div class="cut-picker-frames"></div>
               <button type="button" data-scroll="1" aria-label="查看后面的页">${icon('chevronRight')}</button>
             </div>
+            <p class="cut-picker-hint" id="cutRangeHint"></p>
             <div class="cut-picker-presets">
               <button type="button" data-range="single">仅此页</button>
               <button type="button" data-range="nearby">前后各 2 页</button>
@@ -69,7 +70,7 @@
             </div>
           </div>
         </fieldset>
-        <p class="cut-picker-status" role="status">正在读取原本…</p>
+        <p class="cut-picker-status" role="status">正在读取原书…</p>
         <footer>
           <button type="button" class="btn btn-outline" data-dismiss>取消</button>
           <button type="button" class="btn btn-outline" id="cutReload" hidden>重新读取</button>
@@ -88,7 +89,7 @@
     const reload = $('#cutReload');
     const frames = $('.cut-picker-frames');
     const controller = new AbortController();
-    const small = window.matchMedia('(max-width: 460px), (min-width: 580px) and (max-width: 760px) and (max-height: 660px)');
+    const small = window.matchMedia('(max-width: 460px), (min-width: 540px) and (max-width: 760px) and (max-height: 660px)');
     let album, cuts, startFrame, saving = false, rangeIssue = '';
 
     function note(text, error) {
@@ -111,7 +112,9 @@
         const button = document.createElement('button');
         button.type = 'button';
         button.dataset.page = String(page);
-        button.setAttribute('aria-label', '选取当前页至原本第 ' + page + ' 页');
+        const label = rangeLabel(Math.min(page, album.current), Math.max(page, album.current));
+        button.title = '选中' + label;
+        button.setAttribute('aria-label', button.title);
         const image = new Image();
         image.alt = '';
         image.src = thumbnail(album.paths[page - 1]);
@@ -123,13 +126,16 @@
       $('[data-scroll="-1"]').disabled = startFrame === 1;
       $('[data-scroll="1"]').disabled = startFrame + count > album.paths.length;
     }
+    function rangeLabel(start, end) {
+      return '第 ' + (start === end ? start : start + '–' + end) + ' 页';
+    }
     function update() {
       const start = first.valueAsNumber, end = last.valueAsNumber;
       const valid = first.validity.valid && last.validity.valid && start <= end;
       $('output').textContent = valid ? '共 ' + (end - start + 1) + ' 页' : '页码无效';
       submit.disabled = !valid || !reload.hidden || fields.disabled || saving ||
         !!rangeIssue || destination.value === 'missing';
-      submit.textContent = edit ? '保存修改' : !destination.value ? '创建并加入' : '添加片段';
+      submit.textContent = edit ? '保存修改' : !destination.value ? '创建选集' : '添加片段';
       frames.querySelectorAll('button').forEach(button => {
         const page = Number(button.dataset.page);
         button.setAttribute('aria-pressed', String(valid && page >= start && page <= end));
@@ -147,12 +153,16 @@
     function selectionNote() {
       if (!reload.hidden) return;
       const targetIssue = destination.value === 'missing' ? '原选集已失效，请重新选择保存位置。' : '';
-      if (targetIssue || rangeIssue) note(targetIssue + rangeIssue, true);
-      else if (edit) note('按原本顺序选页，保存后替换此片段。');
-      else {
-        const target = cuts.find(cut => cut.id === destination.value);
-        note(target ? '将添加到「' + target.title + '」末尾。' : '确认后创建选集，之后可以继续添加其他作品的片段。');
+      if (targetIssue || rangeIssue) return note(targetIssue + rangeIssue, true);
+      if (!first.validity.valid || !last.validity.valid) {
+        return note('请输入 1 到 ' + album.paths.length + ' 之间的页码。', true);
       }
+      if (first.valueAsNumber > last.valueAsNumber) return note('结束页不能早于起始页。', true);
+      const pages = rangeLabel(first.valueAsNumber, last.valueAsNumber);
+      if (edit) return note('保存后，用' + pages + '替换这个片段。');
+      const target = cuts.find(cut => cut.id === destination.value);
+      if (target) return note('将' + pages + '加到「' + target.title + '」末尾。');
+      note('先加入' + pages + '，之后还可以从其他漫画选页。');
     }
     function restoreRange(paths) {
       // The stored clip is a snapshot. Reusing its old page numbers could silently
@@ -171,10 +181,8 @@
       rangeIssue = intact ? '' : '原图缺失或页序有变，请点选缩略图或重新设置范围。';
     }
     function confirmRange() {
-      if (rangeIssue) {
-        rangeIssue = '';
-        selectionNote();
-      }
+      rangeIssue = '';
+      selectionNote();
       update();
     }
     function select(start, end) {
@@ -197,7 +205,7 @@
     async function load() {
       reload.hidden = true;
       submit.disabled = fields.disabled = true;
-      note('正在读取原本…');
+      note('正在读取原书…');
       try {
         const data = await request('/api/cuts?source=' + encodeURIComponent(source), 'GET', null, controller.signal);
         if (!dialog.open) return;
@@ -228,7 +236,10 @@
           for (let n = 2; titles.has(name.value); n++) name.value = '我的选集 ' + n;
         }
         $('.cut-picker-source b').textContent = album.title;
-        $('.cut-picker-source span').textContent = '原本第 ' + album.current + ' / ' + album.paths.length + ' 页';
+        $('.cut-picker-source span').textContent = (edit ? '原书' : '收藏在') + '第 ' + album.current + ' / ' + album.paths.length + ' 页';
+        $('#cutRangeHint').hidden = album.paths.length === 1;
+        $('#cutRangeHint').textContent = '点缩略图，选中从第 ' + album.current + ' 页到该页的整段。';
+        $('[data-range="single"]').textContent = '仅第 ' + album.current + ' 页';
         first.max = last.max = album.paths.length;
         fields.hidden = fields.disabled = false;
         const nearby = preset('nearby');

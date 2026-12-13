@@ -4,21 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>男士樱花季穿搭指南｜青年与轻熟风格</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cstyle%3E:root{--base:%23411d37;--pink:%23ffb6ca;--rose:%23fc7eaa;--center:%23ffdc90}%3C/style%3E%3Crect width='32' height='32' rx='7.4' fill='var(--base)'/%3E%3Cdefs%3E%3Cpath id='p' d='M16 13.4C10.6 11.5 9.7 5.5 12.7 2.3L16 5.1 19.3 2.3C22.3 5.5 21.4 11.5 16 13.4Z'/%3E%3C/defs%3E%3Cuse href='%23p' fill='var(--pink)'/%3E%3Cuse href='%23p' fill='var(--rose)' transform='rotate(72 16 16)'/%3E%3Cuse href='%23p' fill='var(--pink)' transform='rotate(144 16 16)'/%3E%3Cuse href='%23p' fill='var(--rose)' transform='rotate(216 16 16)'/%3E%3Cuse href='%23p' fill='var(--pink)' transform='rotate(288 16 16)'/%3E%3Ccircle fill='var(--center)' cx='16' cy='16' r='2.4'/%3E%3C/svg%3E">
     <meta name="description" content="面向大学生、青年与年轻成人的日本樱花季男女穿搭指南，混合学院风、日系街头与轻熟简约风格。">
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="../../portfolio.css?v=2">
+  <script src="../../portfolio.js?v=2" data-preferences="language theme"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Serif+SC:wght@300;400;500;600&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
     <!-- Navbar -->
     <nav id="navbar" class="navbar">
         <div class="nav-container">
             <div class="brand-cluster">
-                <a class="portfolio-home" href="../../" aria-label="返回 hect0x7 作品集主页" title="返回 hect0x7 作品集主页">hect0x7</a>
+                <a class="portfolio-home" href="../../" data-portfolio-home aria-label="返回作品集主页"><span class="portfolio-name">hect0x7</span></a>
                 <a href="#" class="logo">Sakura<span>Style</span></a>
             </div>
             <ul class="nav-links">
@@ -32,6 +34,7 @@
                 <button class="audience-option is-active" type="button" data-audience="men" aria-pressed="true">男士</button>
                 <button class="audience-option" type="button" data-audience="women" aria-pressed="false">女士</button>
             </div>
+            <div class="portfolio-controls"></div>
             <p id="audience-status" class="sr-only" aria-live="polite">当前为男士穿搭版本</p>
         </div>
     </nav>
@@ -44,7 +47,7 @@
             <p class="audience-kicker">学院灵感 · 日系街头 · 轻熟质感</p>
             <h1>春の樱<br><span>男士多风格穿搭指南</span></h1>
             <p>从学院针织、棒球夹克到 City Boy 与利落风衣，用年轻松弛感和成熟质感赴一场樱花之约。</p>
-            <a href="#climate" class="btn-primary">开始探索 <i data-lucide="arrow-down"></i></a>
+            <a href="#climate" class="btn-primary"><span>开始探索</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></a>
         </div>
     </header>
 
@@ -64,9 +67,9 @@
                     <h3>拒绝臃肿，层次分明</h3>
                     <p>春季穿搭的精髓在于层次感。不需要厚重的冬装，而是通过：</p>
                     <ul class="feature-list">
-                        <li><i data-lucide="check-circle" class="icon-sakura"></i> <strong>内层</strong>：透气舒适的高品质纯棉 T恤或牛津纺衬衫。</li>
-                        <li><i data-lucide="check-circle" class="icon-sakura"></i> <strong>中层</strong>：提供一定保暖与质感的针织开衫或轻薄毛衣。</li>
-                        <li><i data-lucide="check-circle" class="icon-sakura"></i> <strong>外层</strong>：防风且修身的风衣（Trench Coat）、休闲西装或夹克。</li>
+                        <li><svg class="icon-sakura" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg> <strong>内层</strong>：透气舒适的高品质纯棉 T恤或牛津纺衬衫。</li>
+                        <li><svg class="icon-sakura" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg> <strong>中层</strong>：提供一定保暖与质感的针织开衫或轻薄毛衣。</li>
+                        <li><svg class="icon-sakura" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg> <strong>外层</strong>：防风且修身的风衣（Trench Coat）、休闲西装或夹克。</li>
                     </ul>
                     <p class="highlight-text">提示：脱下外套时，内搭依然需要保持精致与体面。</p>
                 </div>
@@ -86,7 +89,7 @@
             <!-- Look 1 -->
             <div class="look-item reveal">
                 <div class="look-image">
-                    <img src="assets/men-youth/trench_look.webp" alt="风衣穿搭" loading="lazy">
+                    <img loading="lazy" src="assets/men-youth/trench_look.webp" alt="风衣穿搭" loading="lazy">
                 </div>
                 <div class="look-info">
                     <span class="look-number">Look 01</span>
@@ -98,7 +101,7 @@
             <!-- Look 2 -->
             <div class="look-item reverse reveal">
                 <div class="look-image">
-                    <img src="assets/men-youth/casual_suit.webp" alt="休闲西装穿搭" loading="lazy">
+                    <img loading="lazy" src="assets/men-youth/casual_suit.webp" alt="休闲西装穿搭" loading="lazy">
                 </div>
                 <div class="look-info">
                     <span class="look-number">Look 02</span>
@@ -110,7 +113,7 @@
             <!-- Look 3 -->
             <div class="look-item reveal">
                 <div class="look-image">
-                    <img src="assets/men-youth/cardigan_style.webp" alt="针织开衫穿搭" loading="lazy">
+                    <img loading="lazy" src="assets/men-youth/cardigan_style.webp" alt="针织开衫穿搭" loading="lazy">
                 </div>
                 <div class="look-info">
                     <span class="look-number">Look 03</span>
@@ -122,7 +125,7 @@
             <!-- Look 4 -->
             <div class="look-item reverse reveal">
                 <div class="look-image">
-                    <img src="assets/men-youth/denim_outfit.webp" alt="丹宁夹克穿搭" loading="lazy">
+                    <img loading="lazy" src="assets/men-youth/denim_outfit.webp" alt="丹宁夹克穿搭" loading="lazy">
                 </div>
                 <div class="look-info">
                     <span class="look-number">Look 04</span>
@@ -134,7 +137,7 @@
             <!-- Look 5 -->
             <div class="look-item reveal">
                 <div class="look-image">
-                    <img src="assets/men-youth/city_boy.webp" alt="City Boy 宽大衬衫穿搭" loading="lazy">
+                    <img loading="lazy" src="assets/men-youth/city_boy.webp" alt="City Boy 宽大衬衫穿搭" loading="lazy">
                 </div>
                 <div class="look-info">
                     <span class="look-number">Look 05</span>
@@ -159,7 +162,7 @@
                 <!-- Day 1: Yokohama & Kamakura (3.31) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/yokohama_yamashita_park_outfit_1773478084001.webp" alt="横浜山下公园">
+                        <img loading="lazy" src="assets/men-youth/yokohama_yamashita_park_outfit_1773478084001.webp" alt="横浜山下公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">3.31 横滨</span>
@@ -170,7 +173,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kamakura_komachi_dori_outfit_1773478099538.webp" alt="镰仓小町通">
+                        <img loading="lazy" src="assets/men-youth/kamakura_komachi_dori_outfit_1773478099538.webp" alt="镰仓小町通">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">3.31 镰仓</span>
@@ -181,7 +184,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kamakura_hasedera_outfit_1_1773479824558.webp" alt="镰仓长谷寺">
+                        <img loading="lazy" src="assets/men-youth/kamakura_hasedera_outfit_1_1773479824558.webp" alt="镰仓长谷寺">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">3.31 镰仓</span>
@@ -192,7 +195,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kamakura_enoshima_outfit_1_1773479839692.webp" alt="江之岛海滨">
+                        <img loading="lazy" src="assets/men-youth/kamakura_enoshima_outfit_1_1773479839692.webp" alt="江之岛海滨">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">3.31 镰仓</span>
@@ -204,7 +207,7 @@
                 <!-- Day 2: Tokyo (4.1) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_shinjuku_gyoen_outfit_1773478114043.webp" alt="新宿御苑">
+                        <img loading="lazy" src="assets/men-youth/tokyo_shinjuku_gyoen_outfit_1773478114043.webp" alt="新宿御苑">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.1 东京</span>
@@ -215,7 +218,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_yoyogi_park_outfit_1773478134820.webp" alt="代代木公园">
+                        <img loading="lazy" src="assets/men-youth/tokyo_yoyogi_park_outfit_1773478134820.webp" alt="代代木公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.1 东京</span>
@@ -226,7 +229,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_meguro_river_night_outfit_1_1773478150671.webp" alt="目黒川">
+                        <img loading="lazy" src="assets/men-youth/tokyo_meguro_river_night_outfit_1_1773478150671.webp" alt="目黒川">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.1 东京</span>
@@ -237,7 +240,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_roppongi_night_outfit_1_1773479858309.webp" alt="六本木之丘">
+                        <img loading="lazy" src="assets/men-youth/tokyo_roppongi_night_outfit_1_1773479858309.webp" alt="六本木之丘">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.1 东京</span>
@@ -249,7 +252,7 @@
                 <!-- Day 3: Tokyo (4.2) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_ueno_park_outfit_1773478170700.webp" alt="上野公园">
+                        <img loading="lazy" src="assets/men-youth/tokyo_ueno_park_outfit_1773478170700.webp" alt="上野公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.2 东京</span>
@@ -260,7 +263,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_chidorigafuchi_outfit_1773478186789.webp" alt="千鸟渊">
+                        <img loading="lazy" src="assets/men-youth/tokyo_chidorigafuchi_outfit_1773478186789.webp" alt="千鸟渊">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.2 东京</span>
@@ -271,7 +274,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_sumida_park_outfit_1_1773479875897.webp" alt="隅田公园">
+                        <img loading="lazy" src="assets/men-youth/tokyo_sumida_park_outfit_1_1773479875897.webp" alt="隅田公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.2 东京</span>
@@ -282,7 +285,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_yanaka_ginza_outfit_1_1773479891504.webp" alt="谷中银座">
+                        <img loading="lazy" src="assets/men-youth/tokyo_yanaka_ginza_outfit_1_1773479891504.webp" alt="谷中银座">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.2 东京</span>
@@ -293,7 +296,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_inokashira_park_outfit_1_1773479907785.webp" alt="井之头公园">
+                        <img loading="lazy" src="assets/men-youth/tokyo_inokashira_park_outfit_1_1773479907785.webp" alt="井之头公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.2 东京</span>
@@ -304,7 +307,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/tokyo_rikugien_night_outfit_1_1773479925882.webp" alt="六义园">
+                        <img loading="lazy" src="assets/men-youth/tokyo_rikugien_night_outfit_1_1773479925882.webp" alt="六义园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.2 东京</span>
@@ -316,7 +319,7 @@
                 <!-- Day 4: Kyoto & Nara (4.3) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_fushimi_jukkokubune_outfit_1773478207141.webp" alt="伏见十石舟">
+                        <img loading="lazy" src="assets/men-youth/kyoto_fushimi_jukkokubune_outfit_1773478207141.webp" alt="伏见十石舟">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.3 京都</span>
@@ -327,7 +330,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/nara_saho_river_outfit_1773478224538.webp" alt="佐保川">
+                        <img loading="lazy" src="assets/men-youth/nara_saho_river_outfit_1773478224538.webp" alt="佐保川">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.3 奈良</span>
@@ -338,7 +341,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/nara_park_deer_outfit_1773478240224.webp" alt="奈良公园">
+                        <img loading="lazy" src="assets/men-youth/nara_park_deer_outfit_1773478240224.webp" alt="奈良公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.3 奈良</span>
@@ -350,7 +353,7 @@
                 <!-- Day 5: Kyoto (4.4) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_sewarite_outfit_1773478254425.webp" alt="背割堤">
+                        <img loading="lazy" src="assets/men-youth/kyoto_sewarite_outfit_1773478254425.webp" alt="背割堤">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.4 京都</span>
@@ -361,7 +364,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_daigoji_outfit_1_1773478274175.webp" alt="醍醐寺">
+                        <img loading="lazy" src="assets/men-youth/kyoto_daigoji_outfit_1_1773478274175.webp" alt="醍醐寺">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.4 京都</span>
@@ -372,7 +375,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_toji_night_outfit_1773478287170.webp" alt="东寺">
+                        <img loading="lazy" src="assets/men-youth/kyoto_toji_night_outfit_1773478287170.webp" alt="东寺">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.4 京都</span>
@@ -383,7 +386,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_keage_incline_outfit_1_1773479940177.webp" alt="蹴上铁道">
+                        <img loading="lazy" src="assets/men-youth/kyoto_keage_incline_outfit_1_1773479940177.webp" alt="蹴上铁道">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.4 京都</span>
@@ -395,7 +398,7 @@
                 <!-- Day 6: Kyoto (4.5) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_philosophers_path_outfit_1773478308692.webp" alt="哲学之道">
+                        <img loading="lazy" src="assets/men-youth/kyoto_philosophers_path_outfit_1773478308692.webp" alt="哲学之道">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -406,7 +409,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_arashiyama_togetsukyo_outfit_1_1773479954782.webp" alt="岚山渡月桥">
+                        <img loading="lazy" src="assets/men-youth/kyoto_arashiyama_togetsukyo_outfit_1_1773479954782.webp" alt="岚山渡月桥">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -417,7 +420,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_kiyomizudera_outfit_1_1773479970674.webp" alt="清水寺">
+                        <img loading="lazy" src="assets/men-youth/kyoto_kiyomizudera_outfit_1_1773479970674.webp" alt="清水寺">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -428,7 +431,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_gion_shirakawa_night_outfit_1_1773479995461.webp" alt="祇园白川">
+                        <img loading="lazy" src="assets/men-youth/kyoto_gion_shirakawa_night_outfit_1_1773479995461.webp" alt="祇园白川">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -439,7 +442,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_maruyama_park_night_outfit_1_1773480012710.webp" alt="圆山公园">
+                        <img loading="lazy" src="assets/men-youth/kyoto_maruyama_park_night_outfit_1_1773480012710.webp" alt="圆山公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -450,7 +453,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_ninnaji_outfit_1_1773480026365.webp" alt="仁和寺">
+                        <img loading="lazy" src="assets/men-youth/kyoto_ninnaji_outfit_1_1773480026365.webp" alt="仁和寺">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -461,7 +464,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/kyoto_heian_shrine_outfit_1_1773480041461.webp" alt="平安神宫">
+                        <img loading="lazy" src="assets/men-youth/kyoto_heian_shrine_outfit_1_1773480041461.webp" alt="平安神宫">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.5 京都</span>
@@ -474,7 +477,7 @@
                 <!-- Day 7 & 8: Osaka & Himeji (4.6-4.7) -->
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/osaka_expo_park_outfit_1773478329790.webp" alt="万博公园">
+                        <img loading="lazy" src="assets/men-youth/osaka_expo_park_outfit_1773478329790.webp" alt="万博公园">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.6 大阪</span>
@@ -485,7 +488,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/osaka_castle_outfit_1773478346016.webp" alt="大阪城">
+                        <img loading="lazy" src="assets/men-youth/osaka_castle_outfit_1773478346016.webp" alt="大阪城">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.6 大阪</span>
@@ -496,7 +499,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/osaka_kema_sakuranomiya_outfit_1_1773480065592.webp" alt="毛马樱之宫">
+                        <img loading="lazy" src="assets/men-youth/osaka_kema_sakuranomiya_outfit_1_1773480065592.webp" alt="毛马樱之宫">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.6 大阪</span>
@@ -507,7 +510,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/osaka_mint_bureau_outfit_1_1773480081998.webp" alt="大阪造币局">
+                        <img loading="lazy" src="assets/men-youth/osaka_mint_bureau_outfit_1_1773480081998.webp" alt="大阪造币局">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.6 大阪</span>
@@ -518,7 +521,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/osaka_shitennoji_outfit_1_1773480101125.webp" alt="四天王寺">
+                        <img loading="lazy" src="assets/men-youth/osaka_shitennoji_outfit_1_1773480101125.webp" alt="四天王寺">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.6 大阪</span>
@@ -529,7 +532,7 @@
 
                 <div class="gallery-card">
                     <div class="gallery-image">
-                        <img src="assets/men-youth/himeji_castle_outfit_1_1773478361053.webp" alt="姬路城">
+                        <img loading="lazy" src="assets/men-youth/himeji_castle_outfit_1_1773478361053.webp" alt="姬路城">
                     </div>
                     <div class="gallery-overlay">
                         <span class="gallery-tag">4.7 姬路</span>
@@ -552,7 +555,7 @@
             <div class="gallery-grid reveal delay-1">
                 <div class="detail-card">
                     <div class="card-image">
-                        <img src="assets/men-youth/accessories_details.webp" alt="高级腕表细节">
+                        <img loading="lazy" src="assets/men-youth/accessories_details.webp" alt="高级腕表细节">
                     </div>
                     <div class="card-content">
                         <h3>腕间细节</h3>
@@ -561,7 +564,7 @@
                 </div>
                 <div class="detail-card">
                     <div class="card-image">
-                        <img src="assets/men-youth/accessories_shoes.webp" alt="皮质托特包与白鞋">
+                        <img loading="lazy" src="assets/men-youth/accessories_shoes.webp" alt="皮质托特包与白鞋">
                     </div>
                     <div class="card-content">
                         <h3>质感包袋 & 叠穿精髓</h3>
@@ -588,9 +591,7 @@
         </div>
     </footer>
 
-    <script src="script.js"></script>
-    <script>
-        lucide.createIcons();
-    </script>
+    <script src="locales.js?v=1"></script>
+    <script src="script.js?v=2"></script>
 </body>
 </html>

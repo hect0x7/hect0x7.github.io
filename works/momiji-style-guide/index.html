@@ -8,22 +8,43 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231A1410'/%3E%3Cpath d='M16 4c-2 5-5 8 0 12 5-4 2-7 0-12Zm0 12c-2 4-4 7 0 10 4-3 2-6 0-10ZM5 16c4-2 7-4 11 0-4 4-7 2-11 0Zm11 0c4-4 7-2 11 0-4 2-7 4-11 0Z' fill='%23C73E1D'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="../../portfolio.css?v=2">
+  <script src="../../portfolio.js?v=2" data-preferences="language theme"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
+/* 手动选择优先于系统外观。 */
 :root {
-  --color-bg: #FAF8F5;
-  --color-bg-dark: #1A1410;
-  --color-cream: #F5EFE6;
-  --color-ink: #1A1410;
-  --color-ink-soft: #4A3F35;
-  --color-momiji: #C73E1D;
-  --color-momiji-deep: #8B2A0E;
-  --color-momiji-light: #E8633A;
-  --color-gold: #C8A951;
-  --color-gold-soft: #D4BC7A;
-  --color-moss: #4A5D3A;
-  --color-stone: #8C7B6B;
-  --color-line: #D9CFC2;
+  color-scheme: light dark;
+}
+:root[data-theme="auto"] { color-scheme: only light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; }
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: only light; }
+
+:root {
+  --color-bg: light-dark(#faf8f5, #1c1714);
+  --color-bg-dark: light-dark(#1a1410, #100e0c);
+  --color-cream: light-dark(#f5efe6, #241d18);
+  --color-ink: light-dark(#1a1410, #fbf0df);
+  --color-ink-soft: light-dark(#4a3f35, #e3d4c3);
+  --color-momiji: light-dark(#b6381a, #ff9771);
+  --color-momiji-deep: light-dark(#8b2a0e, #ffb090);
+  --color-momiji-light: #e8633a;
+  --color-gold: #c8a951;
+  --color-gold-soft: #d4bc7a;
+  --color-ochre: light-dark(#795805, #f6d37f);
+  --color-moss: light-dark(#4a5d3a, #b0c897);
+  --color-stone: light-dark(#736252, #c3b09f);
+  --color-line: light-dark(#d9cfc2, #554336);
+  --surface: light-dark(#fff, #312720);
+  --surface-picked: light-dark(#fffdfb, #412d24);
+  --scene-picked: light-dark(#1a1410, #562d20);
+  --accent-solid: #af371b;
+  --accent-press: #8b2a0e;
+  --nav-paper: color-mix(in srgb, var(--color-bg) 91%, transparent);
   --font-jp: 'Noto Serif JP', serif;
   --font-cn: 'Noto Sans SC', sans-serif;
   --font-en: 'Cormorant Garamond', serif;
@@ -44,11 +65,13 @@ body {
 
 /* ===== NAVIGATION ===== */
 nav {
+  --tool-height: 36px;
+  --tool-size: 13px;
   position: fixed; top:0; left:0; right:0;
   z-index: 1000;
   padding: 18px 40px;
   display: flex; align-items: center; justify-content: space-between;
-  background: rgba(250,248,245,0.85);
+  background: var(--nav-paper);
   backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--color-line);
   transition: all 0.3s ease;
@@ -80,6 +103,7 @@ nav .logo {
 .portfolio-home:hover { color: var(--color-momiji); }
 .nav-studio-mobile {
   display: none;
+  min-height: var(--tool-height);
   align-items: center;
   gap: 5px;
   padding: 5px 11px;
@@ -93,14 +117,14 @@ nav .logo {
   white-space: nowrap;
 }
 .nav-studio-mobile:hover {
-  background: var(--color-momiji);
+  background: var(--accent-solid);
   color: #FAF8F5;
 }
 .nav-studio-mobile:focus-visible {
   outline: 2px solid var(--color-momiji);
   outline-offset: 2px;
 }
-nav .logo span {
+nav .logo span:last-child {
   display: block;
   font-family: var(--font-en);
   font-size: 10px;
@@ -133,35 +157,31 @@ nav .nav-links a:hover, nav .nav-links a.active {
 nav .nav-links a:hover::after, nav .nav-links a.active::after {
   width: 100%;
 }
-nav .lang-switch {
-  display: flex; gap: 4px;
-  background: var(--color-cream);
-  border-radius: 30px;
-  padding: 4px;
+nav .portfolio-controls {
+  --tool-text: var(--color-ink);
+  --tool-accent: var(--color-momiji);
+  --tool-line: var(--color-line);
+  --tool-paper: var(--surface);
+  --tool-font: var(--font-en-sans), var(--font-cn);
 }
-nav .lang-switch button {
-  border:none; background: transparent;
-  padding: 6px 14px;
-  border-radius: 30px;
-  font-size: 12px;
-  cursor: pointer;
-  font-family: var(--font-en-sans);
-  font-weight: 500;
-  color: var(--color-stone);
-  transition: all 0.3s;
+nav .brand-cluster, nav .nav-links { white-space: nowrap; }
+@media (max-width: 1150px) {
+  nav { padding-inline: 24px; }
+  nav .nav-links { gap: 18px; }
+  nav .portfolio-name { display: none; }
 }
-nav .lang-switch button.active {
-  background: var(--color-ink);
-  color: var(--color-bg);
+@media (max-width: 980px) {
+  nav .nav-links { display: none; }
+  .nav-studio-mobile { display: inline-flex; margin-left: auto; margin-right: 16px; }
 }
 
 /* ===== HERO ===== */
 .hero {
-  height: 100vh; min-height: 700px;
+  min-height: max(100svh, 700px);
   background: var(--color-bg-dark);
   position: relative;
   display: flex; align-items: flex-end;
-  padding: 0 40px 80px;
+  padding: 108px 40px 80px;
   overflow: hidden;
 }
 .hero-bg {
@@ -209,7 +229,8 @@ nav .lang-switch button.active {
   letter-spacing: 0.02em;
 }
 .hero-content h1 .accent {
-  color: var(--color-momiji-light);
+  color: color-mix(in srgb, var(--color-momiji-light) 62%, var(--color-gold-soft));
+  text-shadow: 0 1px 8px var(--color-bg-dark);
   font-style: italic;
   font-family: var(--font-en);
   font-weight: 600;
@@ -273,7 +294,7 @@ nav .lang-switch button.active {
   transition: transform 0.25s ease;
 }
 .hero-studio-cta:hover {
-  background: var(--color-momiji);
+  background: var(--accent-solid);
   border-color: var(--color-momiji-light);
   transform: translateY(-2px);
 }
@@ -909,7 +930,7 @@ section {
 .studio-btn {
   appearance: none;
   border: 1px solid var(--color-line);
-  background: #FFFFFF;
+  background: var(--surface);
   color: var(--color-ink-soft);
   font-family: var(--font-cn);
   font-size: 12px;
@@ -930,13 +951,13 @@ section {
   color: var(--color-bg);
 }
 .studio-btn.is-accent {
-  background: var(--color-momiji);
+  background: var(--accent-solid);
   border-color: var(--color-momiji);
   color: #FAF8F5;
 }
 .studio-btn.is-accent:hover {
-  background: var(--color-momiji-deep);
-  border-color: var(--color-momiji-deep);
+  background: var(--accent-press);
+  border-color: var(--accent-press);
   color: #FAF8F5;
 }
 .studio-btn[hidden] {
@@ -944,7 +965,7 @@ section {
 }
 
 .studio-single-card {
-  background: #FFFFFF;
+  background: var(--surface);
   border: 1px solid var(--color-line);
   border-radius: 4px;
   overflow: hidden;
@@ -996,7 +1017,7 @@ section {
 }
 .studio-frame-caption {
   padding: 16px 20px 18px;
-  background: #FFFFFF;
+  background: var(--surface);
   border-top: 1px solid var(--color-cream);
   color: var(--color-ink);
 }
@@ -1026,7 +1047,7 @@ section {
   display: none;
 }
 .studio-compare-card {
-  background: #FFFFFF;
+  background: var(--surface);
   border: 1px solid var(--color-line);
   border-radius: 4px;
   overflow: hidden;
@@ -1061,7 +1082,7 @@ section {
   border-radius: 2px;
 }
 .studio-compare-badge.plan-b {
-  background: var(--color-momiji);
+  background: var(--accent-solid);
 }
 .studio-compare-meta {
   padding: 12px 14px 14px;
@@ -1090,7 +1111,7 @@ section {
 .studio-filmstrip-box {
   margin-top: 18px;
   padding: 14px;
-  background: rgba(255,255,255,0.72);
+  background: var(--surface);
   border: 1px solid var(--color-line);
   border-radius: 4px;
 }
@@ -1188,7 +1209,7 @@ section {
   appearance: none;
   text-align: left;
   border: 1px solid var(--color-line);
-  background: #FFFFFF;
+  background: var(--surface);
   border-radius: 4px;
   padding: 14px 12px;
   cursor: pointer;
@@ -1202,8 +1223,8 @@ section {
   transform: translateY(-2px);
 }
 .studio-scene-card.is-active {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
+  background: var(--scene-picked);
+  border-color: var(--color-momiji);
   color: #FAF8F5;
 }
 .studio-scene-card .sc-top {
@@ -1263,7 +1284,7 @@ section {
   width: 100%;
   text-align: left;
   border: 1px solid var(--color-line);
-  background: #FFFFFF;
+  background: var(--surface);
   border-radius: 4px;
   padding: 14px 16px;
   cursor: pointer;
@@ -1278,7 +1299,7 @@ section {
   transform: translateX(3px);
 }
 .studio-outfit-card.is-active {
-  background: #FFFDFB;
+  background: var(--surface-picked);
   border-color: var(--color-momiji);
   box-shadow: inset 3px 0 0 var(--color-momiji), 0 8px 24px rgba(199,62,29,0.08);
 }
@@ -1340,7 +1361,7 @@ section {
 }
 
 .studio-readout {
-  background: #FFFFFF;
+  background: var(--surface);
   border: 1px solid var(--color-line);
   border-radius: 4px;
   padding: 24px;
@@ -1379,7 +1400,7 @@ section {
 }
 .studio-status-pill.is-warm {
   background: rgba(184,148,31,0.14);
-  color: #8A6B12;
+  color: var(--color-ochre);
 }
 .studio-status-pill.is-cool {
   background: rgba(199,62,29,0.12);
@@ -1560,20 +1581,28 @@ footer {
   .cal-grid { grid-template-columns: 100px repeat(3, minmax(190px, 1fr)); min-width: 670px; }
 }
 @media (max-width: 768px) {
-  nav { padding: 14px 20px; }
+  nav { --tool-height: 40px; padding: 14px 20px; }
   .brand-cluster { gap: 10px; }
   .portfolio-home { padding-right: 10px; }
   nav .brand-cluster .logo { display: none; }
-  nav .nav-links { display: none; }
-  .nav-studio-mobile { display: inline-flex; }
   section { padding: 80px 20px; }
-  .hero { padding: 0 20px 60px; }
+  .hero { padding: 100px 20px 52px; }
+  .hero-content .issue { gap: 12px; margin-bottom: 20px; }
+  .hero-content .issue .line { width: 40px; }
+  .hero-content .issue span {
+    color: var(--color-gold-soft);
+    font-size: 12px;
+    letter-spacing: .24em;
+    text-shadow: 0 1px 6px var(--color-bg-dark);
+  }
+  .hero-content .meta { gap: 20px 32px; margin-top: 28px; }
+  .hero-content .subtitle:lang(en) { letter-spacing: .055em; line-height: 1.65; }
   .hero-bg {
     background:
       linear-gradient(180deg, rgba(26,20,16,0.2) 0%, rgba(26,20,16,0.55) 50%, rgba(26,20,16,0.85) 100%),
       url("assets/hero-v5.webp") 80% top / cover no-repeat;
   }
-  .hero-content h1 { font-size: 48px; }
+  .hero-content h1 { font-size: clamp(32px, 10.4vw, 48px); }
   .hero-studio-cta { margin-top: 24px; width: 100%; justify-content: space-between; }
   .section-header { flex-direction: column; align-items: flex-start; }
   .region-grid { grid-template-columns: 1fr; }
@@ -1599,6 +1628,17 @@ footer {
     transition-duration: 0.01ms !important;
   }
 }
+@media (max-width: 500px) {
+  nav { padding: 12px 14px; }
+  nav .portfolio-home { min-width: 36px; border: 0; padding: 0; }
+  nav .portfolio-home .portfolio-name { display: inline; }
+  .nav-studio-mobile { margin-right: 10px; }
+}
+@media (max-width: 360px) {
+  nav { padding-inline: 10px; }
+  nav .portfolio-home .portfolio-name { display: none; }
+  .nav-studio-mobile { padding-inline: 9px; }
+}
 </style>
 </head>
 <body id="top">
@@ -1606,7 +1646,7 @@ footer {
 <!-- ===== NAVIGATION ===== -->
 <nav>
   <div class="brand-cluster">
-    <a class="portfolio-home" href="../../" aria-label="返回 hect0x7 作品集主页" title="返回 hect0x7 作品集主页">hect0x7</a>
+    <a class="portfolio-home" href="../../" data-portfolio-home aria-label="返回作品集主页"><span class="portfolio-name">hect0x7</span></a>
     <a class="logo" href="#top">
       <span data-i18n="logo">紅葉穿搭手帖</span>
       <span data-i18n="logo_sub">AUTUMN LEAVES STYLE GUIDE</span>
@@ -1620,11 +1660,7 @@ footer {
     <li><a href="#studio" data-i18n="nav_studio">搭配试衣</a></li>
   </ul>
   <a class="nav-studio-mobile" href="#studio" data-i18n="nav_studio">搭配试衣</a>
-  <div class="lang-switch">
-    <button class="active" onclick="switchLang('zh', event)">中</button>
-    <button onclick="switchLang('ja', event)">日</button>
-    <button onclick="switchLang('en', event)">EN</button>
-  </div>
+  <div class="portfolio-controls"></div>
 </nav>
 
 <!-- ===== HERO ===== -->
@@ -2876,7 +2912,7 @@ const STUDIO_UI = {
   }
 };
 
-let currentLang = 'zh';
+let currentLang = Portfolio.lang;
 const studioState = {
   scene: 'kyoto',
   outfit: 'camel-coat',
@@ -3271,25 +3307,12 @@ function initStudio() {
     }, { rootMargin: '320px 0px' });
     preloadObs.observe(studioSection);
   }
-
-  renderStudio();
 }
 
 // ===== LANGUAGE SWITCHING =====
-function switchLang(lang, evt) {
-  currentLang = i18n[lang] ? lang : 'zh';
-  const target = evt ? evt.target : null;
-  document.querySelectorAll('.lang-switch button').forEach(btn => {
-    btn.classList.remove('active');
-    if (!target && btn.getAttribute('onclick') && btn.getAttribute('onclick').includes(`'${currentLang}'`)) {
-      btn.classList.add('active');
-    }
-  });
-  if (target) {
-    target.classList.add('active');
-  }
-
-  document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : (currentLang === 'ja' ? 'ja' : 'en');
+function switchLang(lang) {
+  currentLang = lang;
+  document.title = i18n[lang].logo + ' | ' + i18n[lang].logo_sub;
 
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
@@ -3309,6 +3332,7 @@ function switchLang(lang, evt) {
 }
 
 initStudio();
+Portfolio.onLanguage(switchLang);
 
 // ===== SCROLL REVEAL =====
 const revealObserver = new IntersectionObserver((entries) => {

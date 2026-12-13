@@ -1,14 +1,33 @@
-/* CSS Variables for Premium Aesthetic */
+/* 手动选择优先于系统外观。 */
 :root {
-    /* Colors */
-    --clr-sakura-light: #fef4f6;
-    --clr-sakura-main: #f4c2c2;
-    --clr-sakura-dark: #d99696;
-    --clr-ashen: #f5f5f7;
-    --clr-text-main: #1d1d1f;
-    --clr-text-light: #86868b;
-    --clr-white: #ffffff;
-    --clr-black: #000000;
+    color-scheme: light dark;
+}
+:root[data-theme="auto"] { color-scheme: only light; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { color-scheme: dark; }
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: only light; }
+
+:root {
+    --surface: light-dark(#fff, #19161b);
+    --clr-sakura-light: light-dark(#fef4f6, #241e25);
+    --clr-sakura-main: light-dark(#f4c2c2, #d990a5);
+    --clr-sakura-dark: light-dark(#a7445a, #f7afc3);
+    --clr-ashen: light-dark(#f5f5f7, #312932);
+    --clr-text-main: light-dark(#211b21, #fcf1f1);
+    --clr-text-light: light-dark(#665f66, #cdbfc8);
+    --clr-white: #fff;
+    --clr-black: #000;
+    --petal: #ffd6dc;
+    --rule: color-mix(in srgb, var(--clr-text-main) 17%, transparent);
+    --glass: rgba(20, 20, 22, .24);
+    --shade: rgba(18, 12, 20, .74);
+    --hero-shade: rgba(18, 12, 20, .8);
+    --hairline: rgba(255, 255, 255, .44);
+    --on-pink: #492b37;
+    --footer: light-dark(#1d1d1f, #120f13);
+    --nav-bg: color-mix(in srgb, var(--surface) 91%, transparent);
 
     /* Typography */
     --font-heading: 'Noto Serif SC', 'Outfit', serif;
@@ -38,7 +57,7 @@ html {
 body {
     font-family: var(--font-body);
     color: var(--clr-text-main);
-    background-color: var(--clr-white);
+    background-color: var(--surface);
     line-height: 1.6;
     overflow-x: hidden;
 }
@@ -109,7 +128,7 @@ h1, h2, h3, h4 {
 }
 
 .navbar.scrolled {
-    background-color: rgba(255, 255, 255, 0.85);
+    background-color: var(--nav-bg);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     padding: 16px 0;
@@ -117,6 +136,8 @@ h1, h2, h3, h4 {
 }
 
 .nav-container {
+    --tool-height: 40px;
+    --tool-size: .8rem;
     max-width: var(--max-width);
     margin: 0 auto;
     padding: 0 24px;
@@ -146,7 +167,7 @@ h1, h2, h3, h4 {
 }
 
 .portfolio-home:hover { opacity: 0.65; }
-.navbar.scrolled .portfolio-home { color: var(--clr-text-main); border-right-color: rgba(29, 29, 31, 0.18); }
+.navbar.scrolled .portfolio-home { color: var(--clr-text-main); border-right-color: var(--rule); }
 
 .logo {
     font-family: var(--font-heading);
@@ -191,7 +212,7 @@ h1, h2, h3, h4 {
 }
 
 .audience-option {
-    min-height: 32px;
+    min-height: calc(var(--tool-height) - 8px);
     padding: 5px 14px;
     border: 0;
     border-radius: 999px;
@@ -210,7 +231,7 @@ h1, h2, h3, h4 {
 }
 
 .audience-option.is-active {
-    color: #4f3a3f;
+    color: var(--on-pink);
     background: rgba(255, 255, 255, 0.94);
     box-shadow: 0 3px 12px rgba(0, 0, 0, 0.12);
 }
@@ -236,7 +257,7 @@ h1, h2, h3, h4 {
 
 .navbar.scrolled .audience-option.is-active {
     color: var(--clr-text-main);
-    background: var(--clr-white);
+    background: var(--surface);
     box-shadow: 0 3px 12px rgba(104, 73, 80, 0.12);
 }
 
@@ -401,7 +422,7 @@ html[data-audience="women"] .hero-bg {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background-color: var(--clr-white);
+    background-color: var(--surface);
     color: var(--clr-text-main);
     padding: 16px 32px;
     border-radius: 40px;
@@ -411,7 +432,7 @@ html[data-audience="women"] .hero-bg {
 
 .btn-primary:hover {
     background-color: var(--clr-sakura-main);
-    color: var(--clr-white);
+    color: var(--on-pink);
     transform: translateY(-2px);
 }
 
@@ -544,7 +565,7 @@ html[data-audience="women"] .hero-bg {
 
 /* Details Section */
 .detail-card {
-    background: var(--clr-white);
+    background: var(--surface);
     border-radius: 24px;
     overflow: hidden;
     box-shadow: var(--shadow-soft);
@@ -644,12 +665,12 @@ html[data-audience="women"] .vibe-bg {
 /* Itinerary Gallery Section */
 .gallery {
     padding: 100px 0;
-    background: var(--clr-white);
+    background: var(--surface);
 }
 
 .gallery-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
     gap: 30px;
     margin-top: 50px;
 }
@@ -690,19 +711,19 @@ html[data-audience="women"] .vibe-bg {
 
 .gallery-overlay {
     padding: 25px;
-    background: linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 100%);
+    background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.52) 65%, transparent);
     position: absolute;
     bottom: 0;
     left: 0;
     right: 0;
-    color: white;
+    color: var(--clr-white);
 }
 
 .gallery-tag {
     display: inline-block;
     padding: 4px 12px;
     background: var(--clr-sakura-main);
-    color: white;
+    color: var(--on-pink);
     font-size: 0.75rem;
     font-weight: 600;
     border-radius: 50px;
@@ -726,7 +747,7 @@ html[data-audience="women"] .vibe-bg {
 
 /* Footer & Other Adjustments */
 .footer {
-    background-color: var(--clr-text-main);
+    background-color: var(--footer);
     color: var(--clr-white);
     padding: 40px 0;
     text-align: center;
@@ -856,7 +877,6 @@ html[data-audience="women"] .vibe-bg {
     }
 
     .audience-option {
-        min-height: 30px;
         padding: 4px 10px;
         font-size: 0.75rem;
     }
@@ -875,4 +895,101 @@ html[data-audience="women"] .vibe-bg {
     .section-header h2 {
         font-size: 1.75rem;
     }
+}
+
+/* 照片上叠放浅色导航。进入正文后，导航和菜单使用同一套纸面颜色。 */
+.navbar {
+    --nav-accent: var(--clr-sakura-dark);
+    --nav-line: color-mix(in srgb, var(--clr-text-main) 21%, transparent);
+    color: var(--clr-text-main);
+}
+.navbar:not(.scrolled) {
+    --nav-accent: var(--petal);
+    --nav-line: var(--hairline);
+    color: var(--clr-white);
+    background-image: linear-gradient(var(--shade), transparent);
+}
+.navbar .portfolio-controls {
+    --tool-text: currentColor;
+    --tool-accent: var(--clr-sakura-dark);
+    --tool-font: var(--font-body);
+    --tool-menu: var(--clr-text-main);
+    --tool-line: var(--nav-line);
+    --tool-paper: var(--surface);
+}
+.navbar:not(.scrolled) .portfolio-controls {
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+}
+.navbar:not(.scrolled) .portfolio-controls :is(summary:hover, details[open] summary) {
+    color: var(--nav-accent);
+}
+.navbar .pref-list { border-color: var(--rule); }
+.navbar .logo span, .navbar .nav-links a:hover { color: var(--nav-accent); }
+.nav-links, .logo { white-space: nowrap; }
+.audience-option { white-space: nowrap; }
+.audience-switch:lang(en) { grid-template-columns: auto auto; }
+.btn-primary svg, .icon-sakura {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.feature-list strong { flex: none; }
+.feature-list li:lang(en), .feature-list li:lang(ja) {
+    display: block;
+    position: relative;
+    padding-left: 32px;
+}
+.feature-list :is(li:lang(en), li:lang(ja)) .icon-sakura { position: absolute; left: 0; }
+.feature-list li:lang(en) strong, .feature-list li:lang(ja) strong { margin-inline-end: .35em; }
+.gallery-card { cursor: default; }
+.gallery-title, .vibe-content h2, .hero-content h1 { text-wrap: balance; }
+.hero-content > p, .vibe-content > p { text-wrap: pretty; }
+@media (max-width: 1150px) {
+    .nav-container { gap: 14px; }
+    .nav-links { gap: 18px; }
+    .nav-links a { font-size: .86rem; }
+    .navbar .portfolio-name { display: none; }
+}
+@media (max-width: 990px) {
+    .nav-links { display: none; }
+    .audience-switch { margin-left: auto; }
+}
+@media (max-width: 540px) {
+    .nav-container { padding-inline: 12px; gap: 9px; }
+    .brand-cluster { gap: 8px; }
+    .logo { font-size: 1rem; }
+    .portfolio-home { padding-right: 8px; }
+    .audience-switch { grid-template-columns: auto auto; }
+    .audience-option { padding-inline: 8px; font-size: .78rem; letter-spacing: 0; }
+    .audience-option:lang(ja) { padding-inline: 6px; font-size: .72rem; }
+    .hero-content .audience-kicker { top: 0; }
+    .hero-content h1 span:lang(ja) { font-size: 1.3rem; }
+    .gallery-overlay { padding: 18px; }
+}
+@media (max-width: 435px) {
+    .logo { display: none; }
+    .portfolio-home { border: none; padding: 0; min-width: 34px; }
+    .navbar .portfolio-name { display: inline; }
+    .navbar .portfolio-mark { width: 24px; }
+}
+@media (max-width: 360px) {
+    .nav-container { gap: 6px; padding-inline: 9px; }
+    .portfolio-home { min-width: 28px; }
+    .navbar .portfolio-name { display: none; }
+    .audience-option:lang(ja) { padding-inline: 4px; }
+}
+@media (max-width: 540px) and (min-height: 690px) {
+    .hero { align-items: end; padding-bottom: max(6svh, 36px); }
+    .hero-content h1 { margin-bottom: 12px; }
+    .hero-content p:not(.audience-kicker) { font-size: 1rem; margin-bottom: 24px; }
+    .hero-overlay { background: linear-gradient(transparent 24%, var(--hero-shade) 89%); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .hero-bg { animation: none; }
 }

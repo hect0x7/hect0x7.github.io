@@ -114,7 +114,7 @@
           './favorites.html', '整理收藏');
       }
     } catch (error) {
-      if (!controller.signal.aborted) errorState('无法读取原本', error, () => tune(index, direction));
+      if (!controller.signal.aborted) errorState('无法读取原书', error, () => tune(index, direction));
     } finally {
       if (activeRequest === controller) {
         activeRequest = null;
@@ -154,14 +154,14 @@
     if (focused) focusPicture(false);
     byId('radioFocus').hidden = true;
     const controller = activeRequest = new AbortController();
-    state('正在调取收藏');
+    state('正在读取收藏图片…');
     try {
       const {images} = await fetchJSON('/api/favorites', controller.signal);
       if (controller.signal.aborted) return;
       restore(images, start);
       if (start && sources.size && !sources.has(key(start))) toast('这张图片已不在收藏中', 'warning');
       if (!cards.length) {
-        state('先收藏一张喜欢的画面', '阅读时长按原图，点「收藏图片」后就能在这里重温。', () => boot(), './index.html', '去看本');
+        state('还没有收藏图片', '看本时长按喜欢的一页，再点「收藏图片」。', null, './index.html', '去浏览文件');
         return;
       }
       activeRequest = null;

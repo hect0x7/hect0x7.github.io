@@ -1,4 +1,14 @@
 var browserConfig = JSON.parse(document.getElementById('browserConfig').textContent);
+var RECENT_KEY = 'jmv-recent';
+var RECENT_MAX = 20;
+
+// 自动恢复标记只用一次，刷新或复制地址时仍是普通的目录链接。
+var browserUrl = new URL(location.href);
+if (browserUrl.searchParams.get('resume') === '1') {
+    browserUrl.searchParams.delete('resume');
+    history.replaceState(history.state, '', browserUrl);
+}
+
 // ========== 面包屑手输跳转逻辑 ==========
 var crumbsNavigating = false;
 var crumbsBlurTimer = null;
@@ -170,8 +180,9 @@ function applyView(mode) {
     }
     app.classList.toggle('grid-mode', isGrid);
     app.classList.toggle('column-mode', isColumn);
+    var ready;
     if (window.JmvColumnView) {
-        if (isColumn) window.JmvColumnView.activate();
+        if (isColumn) ready = window.JmvColumnView.activate();
         else window.JmvColumnView.deactivate();
     }
     document.querySelectorAll('#seg button').forEach(function(x) {
@@ -180,6 +191,7 @@ function applyView(mode) {
         x.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
     activateViewThumbnails(mode);
+    return ready;
 }
 var columnOperationsToggle = document.getElementById('columnOperationsToggle');
 function renderColumnOperations(value) {
@@ -205,8 +217,7 @@ document.getElementById('seg').addEventListener('click', function(e) {
     applyView(b.dataset.v);
 });
 // 恢复上次视图（默认 list）
-var savedView = (function(){ try { return localStorage.getItem(VIEW_KEY); } catch(e){ return null; } })() || 'list';
-applyView(['list', 'grid', 'column'].indexOf(savedView) >= 0 ? savedView : 'list');
+var initialViewReady = !window.jmvRestoringDirectory && applyView(JmvPrefs.get('browserView'));
 renderColumnOperations(window.JmvPrefs ? window.JmvPrefs.get('browserOperations') : true);
 
 // 列边界拖动在相邻两列间分配宽度，表头与所有行共用 CSS 变量。
@@ -1150,10 +1161,6 @@ window.batchDownload = batchDownload;
 })();
 
 /* ========== 最近浏览历史 ========== */
-// 用 localStorage['jmv-recent'] 存最近访问的目录：去重、最新在前、最多 20 条。
-var RECENT_KEY = 'jmv-recent';
-var RECENT_MAX = 20;
-
 function getRecent() {
     try {
         var v = JSON.parse(localStorage.getItem(RECENT_KEY));
@@ -1168,7 +1175,7 @@ function recentPathKey(path) {
 }
 
 function pushRecent(path) {
-    if (!path) return;
+    if (!path || window.jmvRestoringDirectory) return;
     var seen = new Set();
     var list = [path].concat(getRecent()).filter(function (item) {
         if (!item || typeof item !== 'string') return false;
@@ -1295,7 +1302,54 @@ document.addEventListener('keydown', function (event) {
 });
 
 // 页面加载即记录当前目录
-pushRecent(getCurPath());
+// 最近目录决定回到哪里。位置只在同一个共享目录、文件夹和视图中复用。
+(function rememberBrowserPosition() {
+    if (window.jmvRestoringDirectory) return;
+    var positionKey = 'jmv-recent-position';
+    var app = document.getElementById('app');
+    function view() {
+        return app.classList.contains('column-mode') ? 'column' : app.classList.contains('grid-mode') ? 'grid' : 'list';
+    }
+    function scrollHost() {
+        return document.querySelector(view() === 'column' ? '.finder-column.is-active .finder-column-list' : '.main > .content');
+    }
+    function save() {
+        var host = scrollHost();
+        var path = getCurPath();
+        if (!host || getRecent()[0] !== path || !JmvPrefs.get('restoreLastDirectory')) return;
+        var position = {root: browserConfig.defaultPath, path: recentPathKey(path), view: view(), top: host.scrollTop};
+        try { localStorage.setItem(positionKey, JSON.stringify(position)); } catch (error) { /* 本地存储不可用 */ }
+    }
+    pushRecent(getCurPath());
+    window.addEventListener('pagehide', save);
+    window.addEventListener('pageshow', function(event) {
+        if (event.persisted) pushRecent(getCurPath());
+    });
+    document.addEventListener('visibilitychange', function() {
+        if (document.hidden) save();
+        else pushRecent(getCurPath());
+    });
+
+    if (!JmvPrefs.get('restoreLastDirectory') || browserUrl.searchParams.has('home')) return;
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem(positionKey)); } catch (error) { return; }
+    if (!saved || saved.root !== browserConfig.defaultPath || !Number.isFinite(saved.top) || saved.top <= 0 ||
+        saved.path !== recentPathKey(getCurPath()) || saved.view !== view()) return;
+
+    // 列表先完成排序，分栏要等当前列加载。用户已开始操作时不再抢回滚动位置。
+    var pending = new AbortController();
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function(type) {
+        window.addEventListener(type, function() { pending.abort(); }, {passive: true, signal: pending.signal});
+    });
+    document.addEventListener('DOMContentLoaded', function() {
+        Promise.resolve(initialViewReady).then(function() {
+            if (pending.signal.aborted) return;
+            pending.abort();
+            var host = scrollHost();
+            if (host && saved.view === view() && saved.path === recentPathKey(getCurPath())) host.scrollTop = saved.top;
+        });
+    }, {once: true, signal: pending.signal});
+})();
 
 // 看本入口也记录一次当前目录（可选项，进入过的目录都能回访）
 (function () {

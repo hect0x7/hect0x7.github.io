@@ -24,7 +24,7 @@ const aboutInner = $(".about-inner");
 const nowEl = $("#orbitNow");
 
 const N = WORKS.length;
-const ringIndex = WORKS.findIndex(work => work.slug === "cosmic-spacetime");
+const cosmicIndex = WORKS.findIndex(work => work.slug === "cosmic-spacetime");
 // 轨道停靠点以屏为单位。滚动、吸附、目录跳转和自动播放共享位置。
 const stride = 0.7;
 const stopAt = (i) => 0.2 + i * stride;
@@ -141,6 +141,7 @@ function measure() {
   st.aboutTop = about.getBoundingClientRect().top + sy;
   st.max = Math.max(1, root.scrollHeight - innerHeight);
   st.cardW = items[0] ? items[0].offsetWidth : 360;
+  fitIndexTitles();
   measureChars();
   sendSections();
   st.lastY = -1; // 强制下一帧刷新滚动派生值
@@ -157,7 +158,9 @@ function sendSections() {
   const worksB = Math.max(worksA, P(st.worksTop + st.worksH - st.svh));
   const aboutA = Math.max(worksB, P(st.aboutTop - (isStatic() ? st.svh * 0.2 : 0)));
   const textBottom = (aboutInner.offsetTop + aboutInner.offsetHeight) / st.svh;
-  engine.setSections({ hero: [0, heroEnd], works: [worksA, worksB], about: [aboutA, 1], textBottom });
+  const cosmic = items[cosmicIndex];
+  const workCard = cosmic && [st.cardW / st.vw, (track.offsetTop - cosmic.offsetHeight * 0.53) / st.svh];
+  engine.setSections({ hero: [0, heroEnd], works: [worksA, worksB], about: [aboutA, 1], textBottom, workCard });
 }
 
 /* ---------------- 滚动派生 ---------------- */
@@ -168,7 +171,11 @@ function onScrollChange(y) {
   // hero 段内保持页头透明，镜头穿出后再加底色
   const headerAt = isStatic() ? st.svh * 0.6 : Math.max(8, st.heroH - st.svh * 1.1);
   root.classList.toggle("is-scrolled", y > headerAt);
-  if (engine) engine.setScroll(p);
+  if (engine) {
+    if (typeof gravityPointer === "number" && about.hasPointerCapture(gravityPointer) &&
+        y < st.aboutTop - st.svh * .12) stopGravity(true);
+    engine.setScroll(p);
+  }
 
   // 作品退场之后，署名在天空处浮现，反向滚动时沿原路收起。
   if (!isStatic() && y > st.aboutTop - 2 * st.svh) {
@@ -249,8 +256,8 @@ function layoutOrbit() {
   const enterPitch = 4 + (1 - st.enter) * 18;
   const leaveY = st.leave * -18 * (st.svh / 100);
   const stageOp = clamp(1 - st.leave * 1.2);
-  // 星环下沿收拢侧卡。将居中位移平滑移到透视变换之前，恢复原来的环内构图。
-  const tuck = ringIndex < 0 ? 0 : 50 * (1 - smoothStep(0, 1, Math.abs(st.pos - ringIndex)));
+  // 太阳系下沿收拢侧卡，让轨道从卡片上方经过。
+  const tuck = cosmicIndex < 0 ? 0 : 50 * (1 - smoothStep(0, 1, Math.abs(st.pos - cosmicIndex)));
   const outer = (tuck - 50).toFixed(3);
   const inner = (-tuck).toFixed(3);
   const opSpan = narrow ? 1.38 : mid ? 1.52 : 1.67;
@@ -415,7 +422,6 @@ const indexOf = (el) => {
 /* 单击沿原链接进入作品。长按时暂时让开卡片，拖动改变视角。 */
 const inspectTitle = $("#inspectTitle");
 const HOLD_MS = 380;
-track.style.setProperty("--hold-time", HOLD_MS + "ms");
 let press = null;
 let skipClick = false;
 
@@ -442,7 +448,6 @@ function finishInspection(cancelled = false) {
   if (!press) return;
   const { id, card, active, timer } = press;
   clearTimeout(timer);
-  card.classList.remove("is-pressing");
   press = null;
   if (id !== null) {
     skipClick = active || cancelled;
@@ -466,10 +471,7 @@ function beginInspection(e, keyboard) {
     x: e.clientX, y: e.clientY, active: false, timer: 0,
   };
   if (keyboard) holdCard();
-  else {
-    card.classList.add("is-pressing");
-    press.timer = setTimeout(holdCard, HOLD_MS);
-  }
+  else press.timer = setTimeout(holdCard, HOLD_MS);
 }
 
 function cancelInspection() { finishInspection(true); }
@@ -560,6 +562,8 @@ track.addEventListener("focusin", (e) => {
     st.focused = i;
     start();
   }
+  // 关闭指南时只恢复焦点，保留当前的浏览位置。
+  if (guide.contains(e.relatedTarget)) return;
   // 键盘聚焦时把该卡片转到轨道中央
   if (!isStatic() && !suppressFocusScroll && e.target.matches(":focus-visible")) scrollToWork(i);
 });
@@ -623,7 +627,9 @@ function gravityAim() {
 
 function stopGravity(cancelled) {
   if (gravityPointer === null) return;
+  const pointer = gravityPointer;
   gravityPointer = null;
+  if (typeof pointer === "number" && about.hasPointerCapture(pointer)) about.releasePointerCapture(pointer);
   root.classList.remove("holding-gravity");
   engine?.releaseGravity(cancelled);
 }
@@ -654,6 +660,7 @@ window.addEventListener("pointerdown", (e) => {
   fromCue = gravityCue.contains(e.target);
   if (!fromCue && e.target.closest("a,button,input,select,textarea,label,.site-header,.guide")) return;
   gravityPointer = e.pointerId;
+  if (about.contains(e.target)) about.setPointerCapture(e.pointerId);
   root.classList.add("holding-gravity");
   engine.holdGravity(...(fromCue ? gravityAim() : norm(e)));
 }, { passive: true });
@@ -664,6 +671,10 @@ window.addEventListener("pointerup", (e) => {
 window.addEventListener("pointercancel", (e) => {
   if (gravityPointer === e.pointerId) stopGravity(true);
 });
+about.addEventListener("lostpointercapture", e => {
+  if (gravityPointer === e.pointerId) stopGravity(true);
+});
+window.addEventListener("keydown", e => { if (e.key === "Escape") stopGravity(true); });
 window.addEventListener("blur", () => stopGravity(true));
 gravityCue.addEventListener("keydown", (e) => {
   if (e.key !== " " && e.key !== "Enter") return;
@@ -752,6 +763,15 @@ function selectHeroPreview(idx) {
   }
 }
 
+// 只在目录放不下全名时使用短名。重新排版或字体就绪后再按实际宽度判断。
+function fitIndexTitles() {
+  if (!heroIndexList) return;
+  const titles = Array.from(heroIndexList.querySelectorAll("[data-short]"));
+  for (const title of titles) title.textContent = title.dataset.full;
+  const clipped = titles.filter(title => title.scrollWidth > title.clientWidth);
+  for (const title of clipped) title.textContent = title.dataset.short;
+}
+
 function renderHeroIndex() {
   if (!heroIndexList || !Array.isArray(WORKS)) return;
   const lang = currentLangKey();
@@ -765,8 +785,14 @@ function renderHeroIndex() {
     btn.innerHTML =
       `<span class="hero-index-num">${String(i + 1).padStart(2, "0")}</span>` +
       `<span class="hero-index-title"></span>` +
-      `<span class="hero-index-year">${w.year || ""}</span>`;
-    btn.querySelector(".hero-index-title").textContent = workTitle(w, lang);
+      workDateMarkup(w.listedOn, lang, "hero-index-date");
+    const title = btn.querySelector(".hero-index-title");
+    title.textContent = workTitle(w, lang);
+    if (w.shortTitle?.[lang]) {
+      title.dataset.full = title.textContent;
+      title.dataset.short = w.shortTitle[lang];
+      btn.setAttribute("aria-label", `${String(i + 1).padStart(2, "0")} ${title.textContent} · ${btn.querySelector("time").title}`);
+    }
     const preview = () => selectHeroPreview(i);
     btn.addEventListener("mouseenter", preview);
     btn.addEventListener("focus", preview);
@@ -952,12 +978,267 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-/* ---------------- 操作提示 ---------------- */
-// 悬停用非模态浮层，不改变焦点、滚动或播放状态。点按和键盘仍可打开对话框。
+/* ---------------- 操作指南 ---------------- */
+// 只列出当前设备与画面支持的操作。触屏目录不依赖封面悬停。
+function guideActions(zone, { hasCover, canHover }) {
+  if (zone === 0) {
+    if (canHover) return ["hover", "jump", "cover", "dust"];
+    if (hasCover) return ["jump", "cover", "dust", "play"];
+    return ["jump", "dust", "play"];
+  }
+  if (zone === 1) return ["open", "hold", "spin", "move", "number"];
+  return ["sky", "water", "shutter", "arc"];
+}
+
+function guideContext() {
+  const text = I18N[currentLangKey()].guide;
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const hasCover = heroPreviewLink.getClientRects().length > 0;
+  const canHover = hasCover && !touch && matchMedia("(hover: hover)").matches;
+  return { text, touch, hasCover, canHover };
+}
+
+function guideKeys({ text, touch }) {
+  if (touch) return "";
+  return `<div class="guide-note">
+    <span><kbd>Tab</kbd>${text.focus}</span>
+    <span><kbd>Esc</kbd>${text.dismiss}</span>
+  </div>`;
+}
+
+function guideSceneSwitch(zone, { text }) {
+  return `<div class="guide-areas" role="group" aria-label="${text.topic}">` +
+    text.sections.map((label, i) => `<button type="button" data-zone="${i}" aria-pressed="${zone === i}">${label}</button>`).join("") +
+    `</div>`;
+}
+
+function guideZone(trigger) {
+  if (trigger) return about.contains(trigger) ? 2 : works.contains(trigger) ? 1 : 0;
+  if (scrollY >= st.aboutTop - st.svh * .5) return 2;
+  return st.enter > .5 ? 1 : 0;
+}
+
+// 鼠标按键和触摸手势各自使用一组通用符号。
+function gestureIcon(name, touch) {
+  const hold = name === "hold" || name === "shutter";
+  const drag = ["spin", "dust", "arc"].includes(name);
+  const scroll = name === "move";
+  const clock = `<g class="accent"><circle cx="18.3" cy="17.6" r="4.4" class="badge"/><path d="M18.3 15v2.7l1.8 1"/></g>`;
+  const across = `<path class="accent" d="M3 5h18M6 2 3 5l3 3m12-6 3 3-3 3"/>`;
+  const vertical = `<path class="accent" d="M19.7 4v16M17 6.7 19.7 4l2.7 2.7M17 17.3l2.7 2.7 2.7-2.7"/>`;
+  let glyph;
+  if (name === "hover") {
+    glyph = `<rect x="2" y="3.5" width="19" height="13.5" rx="2.5" stroke-dasharray="2 3"/>
+      <path class="accent badge" d="M9 9.5 21 14l-5 2-2.2 5.6Z"/>`;
+  } else if (touch) {
+    const finger = `<path d="M8.2 14V6.5a1.6 1.6 0 1 1 3.2 0v4l3.9.6c2.8.4 3.9 1.7 3.6 4.8l-.5 4.1q-.2 2-2.4 2h-5q-1.7 0-3.2-1.8l-4.4-5.4c-1.2-1.6.5-3.5 2.1-2.4l2.7 2.3Z"/>`;
+    if (drag) glyph = `<g transform="translate(2.4 5.4) scale(.77)">${finger}</g>${across}`;
+    else if (scroll) glyph = `<g transform="translate(-1 2.8) scale(.81)">${finger}</g>${vertical}`;
+    else glyph = `<path class="accent" d="M4.6 8a5.5 5.5 0 1 1 10.6 0"/>${finger}${hold ? clock : ""}`;
+  } else {
+    const mouse = `<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M5 10h14M12 2v8"/>`;
+    const left = `<path class="accent solid" d="M6 9a6 6 0 0 1 5.2-6v6Z"/>`;
+    if (drag) glyph = `<g transform="translate(3.6 6.5) scale(.7)">${mouse}${left}</g>${across}`;
+    else if (scroll) glyph = `<rect x="1.7" y="2.3" width="12.7" height="19.4" rx="6.35"/>
+      <path class="accent" stroke-width="2.6" d="M8 6v4"/>${vertical}`;
+    else if (hold) glyph = mouse + left + clock;
+    else glyph = `<path d="M8 8l13 4.6-5.3 1.8 4.8 5-2.2 2.1-4.9-5-1.8 5Z"/>
+      <path class="accent" d="M7 1.5V4M1.5 7H4M3 3l1.6 1.6m7.1-.3L13.4 2.6M2.6 13.4l1.7-1.7"/>`;
+  }
+  return `<svg class="gesture" aria-hidden="true" viewBox="0 0 24 24">${glyph}</svg>`;
+}
+
+// 预览直接复用当前作品的图形语义，所有线条与粒子都由内联 SVG 绘制。
+function demoMotif(slug) {
+  switch (slug) {
+    case "sakura-momiji-flag":
+      return `<path d="M-43-26q21 4 43 0t43 0v52q-21-4-43 0t-43 0Z"/>
+        <g class="accent"><circle r="14"/><circle r="10"/><circle r="6"/><circle r="2"/></g>`;
+    case "sakura-outfit-guide":
+      return Array.from({ length: 5 }, (_, i) =>
+        `<path class="accent" transform="rotate(${72 * i})" d="M0-2C-22-20-7-35-3-33L0-28l3-5C7-35 22-20 0-2Z"/>`).join("");
+    case "momiji-style-guide":
+      return `<path class="accent" d="M0-35 7-12 19-24 16-7 32-13 25-2 34-1 18 11 19 17 3 15 0 34-2 15-19 17-18 11-34-1-25-2-32-13-16-7-19-24-7-12Z"/>
+        <path d="M-19-6 0 12 19-6M0-21v33"/>`;
+    case "jm-view-server":
+      return `<path d="M-41-24Q-18-29 0-18 18-29 41-24v48Q18 19 0 29q-18-10-41-5Z M0-18v47"/>
+        <path class="accent" d="M-33-14q14-2 26 4m-26 6q14-2 26 4m-26 6q14-2 26 4M8-9q14-7 26-5V7q-12-2-26 5Z"/>`;
+    default:
+      return `<g transform="rotate(12)">
+        <ellipse rx="56" ry="23"/><ellipse rx="39" ry="16"/><ellipse rx="24" ry="10"/>
+        <circle class="dot" r="7"/><circle class="dot" cx="-31" cy="-10" r="4"/>
+        <circle class="dot" cx="44" cy="14" r="5"/><ellipse class="accent" cx="44" cy="14" rx="10" ry="2.3"/>
+      </g>`;
+  }
+}
+
+function demoIllustration(name, touch) {
+  const pointer = (x, y, motion = "tap") => `
+    <g transform="translate(${x} ${y})"><g class="demo-pointer ${motion}">
+      <circle class="demo-pulse accent" r="10" pathLength="1"/>
+      ${touch
+        ? '<circle class="demo-pad" r="6"/><circle class="dot" r="2.2"/>'
+        : '<path class="demo-arrow" d="M0 0 5 19 9 11 15 18 18 15 11 9 19 5Z"/>'}
+    </g></g>`;
+  const stars = () => Array.from({ length: 65 }, (_, i) => {
+    const x = 8 + (i * 113) % 304;
+    const y = 9 + (i * i * 13 + i * 5) % 75;
+    return `<circle cx="${x}" cy="${y}" r="${i % 4 === 0 ? 1 : .62}"/>`;
+  }).join("");
+  const index = ["hover", "jump", "cover"].includes(name) ? heroPreviewIdx : Math.max(0, st.center);
+  const motif = demoMotif(WORKS[index].slug);
+  const cover = `<rect x="-27" y="-26" width="54" height="31" rx="2"/>
+    <g transform="translate(0 -11) scale(.36)" stroke-width="3.2">${motif}</g>
+    <path class="faint" d="M-26 15h38m-38 8h25"/>`;
+  const picture = `<rect x="-27" y="-26" width="54" height="31" rx="2"/>
+    <path class="accent" d="M-27 2l14-14L2 2l9-7L26 5"/><circle cx="13" cy="-16" r="4"/>
+    <path class="faint" d="M-26 15h38m-38 8h25"/>`;
+  const card = (x, cls) => `<g transform="translate(${x} 46)">
+    <g class="${cls}"><rect class="paper" x="-33" y="-32" width="66" height="65" rx="6"/>${cls === "front" || cls === "arriving" ? cover : picture}</g></g>`;
+  const rail = `<g class="demo-numbers">
+    <text x="132" y="97">01</text><text x="154" y="97">02</text><text x="176" y="97">03</text>
+    <path class="demo-index accent" d="M154 101h12"/></g>`;
+  const shift = ["move", "number", "play"].includes(name);
+  const cards = `<g class="demo-cards${shift ? " shifting" : ""}">
+    ${shift ? card(-10, "leaving") : ""}${card(75, "side prev")}${card(160, "front")}${card(245, "side next")}
+  </g>`;
+  if (name === "hold" || name === "spin") {
+    const turn = name === "spin";
+    return cards + `<g transform="translate(160 50)"><g class="demo-reveal">
+        <g class="demo-motif">${motif}</g>
+        ${turn ? '<path class="accent" d="M-40 42h80m-6-5 6 5-6 5m-68-10-6 5 6 5"/>' : ""}
+      </g></g>` + pointer(turn ? 223 : 194, 54, turn ? "drag" : "press");
+  }
+  if (name === "move" || name === "number") {
+    const scroll = touch ? pointer(182, 26, "swipe")
+      : `<g class="wheel" transform="translate(10)"><rect x="278" y="36" width="19" height="31" rx="9.5"/><path class="accent" d="M287.5 43v6"/></g>`;
+    return cards + rail + (name === "move" ? scroll : pointer(160, 89));
+  }
+  if (name === "open") return cards + pointer(170, 48);
+  if (["hover", "jump", "cover"].includes(name)) {
+    const titles = Array.from({ length: 4 }, (_, i) =>
+      `<path class="${i === 1 ? "accent" : "faint"}" d="M161 ${25 + i * 18}h3m8 0h${[63, 85, 51, 70][i]}"/>`).join("");
+    const album = `<g transform="translate(102 53) scale(1.3)"><g class="demo-cover">${cover}</g></g>`;
+    const directory = `<g class="demo-directory">${album}${titles}</g>`;
+    return directory + (name === "jump" ? card(160, "arriving") : "") +
+      (name === "cover" ? pointer(103, 44) : pointer(194, 43, name === "hover" ? "hover" : "tap"));
+  }
+  if (name === "dust") {
+    return `<g class="demo-dust">${stars()}</g>
+      <path class="demo-path accent" d="M58 75Q119 83 136 54T229 31" stroke-dasharray="2 5"/>` +
+      pointer(229, 31, "sweep");
+  }
+  if (name === "play") return cards + rail +
+    `<g transform="translate(160 47)"><circle class="paper" r="18"/><path class="accent" d="M-5-8 8 0-5 8Z"/></g>` + pointer(166, 49);
+  const tracing = name === "shutter" || name === "arc";
+  const trails = Array.from({length:8}, (_,i) =>
+    `<path class="${i===1||i===5?"accent":"faint"}" d="M${58+i*8} 72Q160 ${-42+i*11} ${262-i*8} 72" stroke-dasharray="${i%3?1:3} ${i%2?4:5}"/>`).join("");
+  return `<g class="demo-sky">${stars()}</g><g class="trails">${trails}</g>
+    <path class="faint" d="M7 73h306M80 82h150M104 89h101M138 95h59"/>
+    <path class="dot spark" d="M177 21l1.5 7.5L186 30l-7.5 1.5L177 39l-1.5-7.5L168 30l7.5-1.5Z"/>
+    <g class="wave accent"><ellipse cx="177" cy="82" rx="17" ry="3"/><path d="M166 90h17m-12 4h9"/></g>` +
+    pointer(tracing?219:178,name==="water"?81:35,tracing?name==="arc"?"drag":"press":"tap");
+}
+
+function guideTheater(names, { text, touch }) {
+  const keys = { open: ["Enter"], hold: [text.space], move: ["←", "→"] };
+  const rows = names.map(name => {
+    const [verb, effect] = touch && text.touch[name] ? text.touch[name] : text[name];
+    const labels = !touch && keys[name];
+    const title = name === "move" ? "" : ` title="${text.when}"`;
+    const hint = labels
+      ? `<span class="guide-keys"${title}>${labels.map(k => `<kbd>${k}</kbd>`).join("")}</span>` : "";
+    return `<button type="button" class="demo-row" data-example="${name}">
+      ${gestureIcon(name, touch)}<strong>${verb}</strong><span class="demo-effect">${effect}</span>${hint}
+    </button>`;
+  }).join("");
+  return `<div class="demo-stage">
+    <div class="demo-art" aria-hidden="true"></div>
+    <button type="button" class="demo-toggle">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path class="pause" d="M4 2h3v12H4zm5 0h3v12H9z"/><path class="play" d="M3 2l11 6-11 6z"/>
+      </svg>
+    </button>
+  </div><div class="demo-list">${rows}</div>`;
+}
+
+function syncDemoToggle(panel) {
+  const text = I18N[currentLangKey()].guide;
+  const button = panel.querySelector(".demo-toggle");
+  button.title = panel.hasAttribute("data-demo-paused") ? text.resume : text.pause;
+  button.setAttribute("aria-label", button.title);
+}
+
+function playDiagram(panel, name) {
+  const art = panel.querySelector(".demo-art");
+  const current = panel.querySelector(`[data-example="${name}"]`);
+  for (const row of panel.querySelectorAll(".demo-row")) {
+    row.setAttribute("aria-pressed", String(row === current));
+  }
+  art.dataset.motion = name;
+  art.classList.remove("is-frozen");
+  art.innerHTML = `<svg class="demo-picture" viewBox="0 0 320 104">
+    ${demoIllustration(name, guideContext().touch)}
+  </svg><span class="demo-clock"></span>`;
+
+  // 计时条和演示同生共灭。切换操作、关闭面板或减少动态效果时不留定时器。
+  art.querySelector(".demo-clock").addEventListener("animationend", e => {
+    if (!e.currentTarget.isConnected || !panel.getClientRects().length) return;
+    const next = current.nextElementSibling || current.parentElement.firstElementChild;
+    playDiagram(panel, next.dataset.example);
+  }, { once: true });
+}
+
+function useDemoButton(panel, button) {
+  if (button.hasAttribute("data-example")) {
+    playDiagram(panel, button.dataset.example);
+    return true;
+  }
+  if (!button.matches(".demo-toggle")) return false;
+  const art = panel.querySelector(".demo-art");
+  const paused = panel.toggleAttribute("data-demo-paused");
+  if (!paused && !art.classList.contains("is-frozen")) playDiagram(panel, art.dataset.motion);
+  art.classList.toggle("is-frozen", paused);
+  syncDemoToggle(panel);
+  return true;
+}
+
+function renderGuide(panel, zone, selection) {
+  const context = guideContext();
+  const items = guideActions(zone, context);
+  const note = zone === 1 ? guideKeys(context) : "";
+  panel.dataset.zone = zone;
+  panel.scrollTop = 0;
+  panel.querySelector(".guide-body").innerHTML =
+    guideSceneSwitch(zone, context) + guideTheater(items, context) + note;
+  syncDemoToggle(panel);
+  playDiagram(panel, items.includes(selection) ? selection : items[0]);
+}
+
+function useGuideControl(panel, target) {
+  const button = target.closest("button");
+  if (!button) return false;
+  if (useDemoButton(panel, button)) return true;
+  if (!button.hasAttribute("data-zone")) return false;
+  const zone = Number(button.dataset.zone);
+  const focus = document.activeElement === button;
+  renderGuide(panel, zone);
+  if (focus) panel.querySelector(`button[data-zone="${zone}"]`).focus({ preventScroll: true });
+  return true;
+}
+
+guide.style.setProperty("--hold-time", HOLD_MS + "ms");
 let guideAnchor = null;
+let pinnedAnchor = null;
 let dismissGuideTimer = 0;
-function hideHint() {
+
+function keepHint() {
   clearTimeout(dismissGuideTimer);
+  document.removeEventListener("pointermove", followHint);
+}
+
+function hideHint() {
+  keepHint();
   if (!guideAnchor) return;
   guideAnchor.removeAttribute("aria-expanded");
   guideAnchor = null;
@@ -965,78 +1246,182 @@ function hideHint() {
   guide.removeAttribute("popover");
 }
 
-function leaveHint() {
-  if (!guideAnchor) return;
-  clearTimeout(dismissGuideTimer);
-  dismissGuideTimer = setTimeout(hideHint, 195);
+// 允许从问号斜向移到最远的页签，途中不收起指南。
+let hintDistance = Infinity;
+function followHint(e) {
+  const { left, right, top, bottom } = guide.getBoundingClientRect();
+  const dx = Math.max(left - e.clientX, e.clientX - right, 0);
+  const dy = Math.max(top - e.clientY, e.clientY - bottom, 0);
+  const distance = Math.hypot(dx, dy);
+  if (distance < hintDistance) {
+    hintDistance = distance;
+    clearTimeout(dismissGuideTimer);
+    dismissGuideTimer = setTimeout(hideHint, 300);
+  }
 }
 
-function previewGuide(e) {
-  if (e.pointerType !== "mouse" || e.buttons || !guide.showPopover ||
-      guide.open || entry || isStatic() || press) return;
-  clearTimeout(dismissGuideTimer);
-  if (guideAnchor === e.currentTarget) return;
-  hideHint();
-  guideAnchor = e.currentTarget;
-  guideAnchor.setAttribute("aria-expanded", "true");
-  guide.popover = "manual";
-  // 原生 dialog 弹出时会自动聚焦关闭按钮，悬停预览要保留当前焦点。
-  guide.inert = true;
-  try { guide.showPopover(); } finally { guide.inert = false; }
-  // 优先放在首屏按钮旁、作品标题下。空间不够时只在面板内滚动。
-  const rect = guideAnchor.getBoundingClientRect();
+function leaveHint(e) {
+  if (!guideAnchor) return;
+  keepHint();
+  dismissGuideTimer = setTimeout(hideHint, 300);
+  if (e.currentTarget === guideAnchor) {
+    hintDistance = Infinity;
+    document.addEventListener("pointermove", followHint, { passive: true });
+  }
+}
+
+function placeGuide(stable = false) {
+  const anchor = guideAnchor || pinnedAnchor;
+  if (!anchor) return;
+  const previousTop = stable ? guide.getBoundingClientRect().top : null;
+  const rect = anchor.getBoundingClientRect();
   const edge = 10;
-  const inWorks = works.contains(guideAnchor);
-  const room = (root.clientWidth - st.cardW) * 0.5 - rect.left - edge;
-  guide.style.setProperty("--hint-width", inWorks && room >= 280 ? Math.floor(room) + "px" : "100%");
+  const gap = 6;
+  if (about.contains(anchor)) {
+    if (guide.open) {
+      const fit = matchMedia("(hover: hover) and (min-width: 960px)").matches &&
+        rect.top >= 0 && rect.bottom <= innerHeight;
+      guide.classList.toggle("is-anchored", fit);
+      if (!fit) return;
+    }
+    guide.style.setProperty("--hint-width", "100%");
+    guide.style.removeProperty("--hint-height");
+    const title = document.createRange();
+    title.selectNodeContents($("#aboutTitle"));
+    const heading = title.getBoundingClientRect();
+    const bottom = innerHeight - guide.offsetHeight - edge;
+    const right = root.clientWidth - guide.offsetWidth - edge;
+    const below = heading.bottom + gap <= bottom;
+    // 署名下方空间不足时，沿着文字右缘打开，避免遮住问号。
+    const beside = !below && heading.right + edge <= right;
+    const x = beside ? heading.right + edge : heading.left;
+    let y = beside ? rect.top : heading.bottom + gap;
+    if (!beside && !below) {
+      y = rect.bottom + gap;
+      guide.style.setProperty("--hint-height", Math.max(120, innerHeight - y - edge) + "px");
+    }
+    guide.style.setProperty("--hint-x", clamp(x, edge, right) + "px");
+    guide.style.setProperty("--hint-y", Math.max(edge, beside ? Math.min(y, bottom) : y) + "px");
+    return;
+  }
+  const inWorks = works.contains(anchor);
+  const indexLeft = inWorks ? 0 : $("#heroIndex").getBoundingClientRect().left;
+  const cardEdge = (root.clientWidth - st.cardW) * .5 - 2 * edge;
+  const room = inWorks
+    ? cardEdge - edge
+    : indexLeft - rect.right - gap - edge;
+  const hasRoom = room >= 248;
+  // 桌面上点击固定时保留悬停位置，窄屏继续使用底部面板。
+  if (guide.open) {
+    const fit = matchMedia("(hover: hover) and (min-width: 960px)").matches &&
+      rect.top >= 0 && rect.bottom <= innerHeight && (!inWorks || hasRoom);
+    guide.classList.toggle("is-anchored", fit);
+    if (!fit) return;
+  }
+  guide.style.setProperty("--hint-width", hasRoom ? Math.floor(room) + "px" : "100%");
   guide.style.removeProperty("--hint-height");
-  guide.scrollTop = 0;
   const width = guide.offsetWidth;
-  const right = root.clientWidth - edge - width;
   const height = guide.offsetHeight;
-  const below = innerHeight - rect.bottom - edge;
-  const above = rect.top - edge;
-  let x = rect.left;
+  const right = root.clientWidth - edge - width;
+  const beside = !inWorks && rect.right + gap <= right;
+  const below = innerHeight - rect.bottom - edge - gap;
+  if (guide.open && (inWorks ? below < height : !beside)) {
+    guide.classList.remove("is-anchored");
+    return;
+  }
+  let x = inWorks && hasRoom ? Math.min(rect.left, cardEdge - width) : rect.left;
   let y;
-  if (inWorks || (rect.right > right && rect.left < width + edge)) {
+  if (beside) {
+    // 优先使用主标题与目录之间的空隙。
+    const title = document.createRange();
+    title.selectNodeContents(heroTitle);
+    const heading = title.getBoundingClientRect();
+    const latest = indexLeft - width - edge;
+    x = Math.max(rect.right + gap, Math.min(heading.right + edge, latest));
+    const ideal = rect.top - height * .48;
+    const top = x < heading.right ? Math.max(ideal, heading.bottom + edge) : ideal;
+    y = clamp(previousTop ?? top, edge, innerHeight - edge - height);
+  } else {
+    const above = rect.top - edge - gap;
     const down = below >= height || below >= above;
     const limit = Math.floor(down ? below : above);
     guide.style.setProperty("--hint-height", limit + "px");
-    y = down ? rect.bottom : rect.top - Math.min(limit, height);
-  } else {
-    x = rect.right <= right ? rect.right : rect.left - width;
-    y = clamp(rect.top - height * 0.28, edge, innerHeight - edge - height);
+    y = down ? rect.bottom + gap : rect.top - gap - Math.min(limit, height);
   }
   guide.style.setProperty("--hint-x", clamp(x, edge, right) + "px");
-  guide.style.setProperty("--hint-y", y + "px");
+  guide.style.setProperty("--hint-y", Math.max(edge, y) + "px");
 }
 
-function openGuide() {
+// 悬停时使用非模态浮层，保留页面焦点和播放状态。
+function previewGuide(e) {
+  if (e.pointerType !== "mouse" || e.buttons || !guide.showPopover ||
+      guide.open || entry || isStatic() || press) return;
+  if (guideAnchor === e.currentTarget) return keepHint();
+  hideHint();
+  guideAnchor = e.currentTarget;
+  guideAnchor.setAttribute("aria-expanded", "true");
+  renderGuide(guide, guideZone(guideAnchor));
+  guide.popover = "manual";
+  guide.inert = true;
+  try { guide.showPopover(); } finally { guide.inert = false; }
+  guide.scrollTop = 0;
+  placeGuide();
+}
+
+function openGuide(e) {
   if (guide.open || isStatic() || entry) return;
+  const zone = guideZone(e?.currentTarget);
+  pinnedAnchor = e?.currentTarget || (zone === 2 ? $(".about .guide-toggle") : zone === 1 ? $(".works-head .guide-toggle") : null);
   hideHint();
   if (ap.state === "playing") pauseAutoplay();
   endJump();
   stopGravity(true);
   cancelInspection();
+  renderGuide(guide, zone);
   guide.showModal();
+  guide.scrollTop = 0;
+  placeGuide();
   syncEnginePause();
 }
 
 document.querySelectorAll(".guide-toggle").forEach(button => {
+  button.addEventListener("pointerenter", previewGuide);
   button.addEventListener("pointermove", previewGuide);
   button.addEventListener("pointerleave", leaveHint);
   button.addEventListener("click", openGuide);
 });
-guide.addEventListener("pointerenter", () => clearTimeout(dismissGuideTimer));
+guide.addEventListener("pointerenter", keepHint);
 guide.addEventListener("pointerleave", leaveHint);
 guide.addEventListener("click", e => {
-  if (guideAnchor) {
-    if (e.target.closest("button")) hideHint();
-  } else if (e.target === guide || e.target.closest("button")) guide.close();
+  if (e.target === guide || e.target.closest(".guide-close")) {
+    if (guideAnchor) hideHint();
+    else guide.close();
+  } else if (useGuideControl(guide, e.target)) {
+    placeGuide(true);
+  }
 });
-guide.addEventListener("close", syncEnginePause);
+guide.addEventListener("close", () => {
+  if (!guide.open) {
+    guide.classList.remove("is-anchored");
+    pinnedAnchor = null;
+  }
+  syncEnginePause();
+});
 window.addEventListener("scroll", hideHint, { passive: true });
-window.addEventListener("resize", hideHint);
+window.addEventListener("resize", () => {
+  hideHint();
+  if (!guide.open) return;
+  const zone = Number(guide.dataset.zone);
+  const selected = guide.querySelector("button[data-zone]:focus");
+  const action = guide.querySelector(".demo-art")?.dataset.motion;
+  const focused = guide.querySelector(".demo-row:focus")?.dataset.example;
+  const toggle = guide.querySelector(".demo-toggle:focus");
+  renderGuide(guide, zone, action);
+  placeGuide();
+  if (selected) guide.querySelector(`button[data-zone="${zone}"]`).focus({ preventScroll: true });
+  if (focused) guide.querySelector(`[data-example="${focused}"]`)?.focus({ preventScroll: true });
+  if (toggle) guide.querySelector(".demo-toggle")?.focus({ preventScroll: true });
+});
 window.addEventListener("blur", hideHint);
 document.addEventListener("home:render", hideHint);
 document.addEventListener("keydown", e => {
@@ -1207,12 +1592,13 @@ async function bootEngine(forceMain = false) {
   syncEnginePause();
   let instance;
   try {
-    const { mountHome3D } = await import("./home3d/mount.js?v=1");
+    const { mountHome3D } = await import("./home3d/mount.js?v=3");
     if (!current()) return;
     instance = await mountHome3D($("#cosmos"), {
       works: WORKS.map(({ slug }) => ({ slug })),
-      theme: resolveTheme(root.dataset.theme),
+      theme: Portfolio.theme,
       heroMode: "1b",
+      startAtSea: scrollY >= st.aboutTop - 1,
       reducedMotion: reduced,
       onDrawing() {
         if (current()) root.dataset.scene = "painting";
@@ -1239,7 +1625,7 @@ async function bootEngine(forceMain = false) {
   }
   engine = instance;
   showInspection();
-  engine.setTheme(resolveTheme(root.dataset.theme));
+  engine.setTheme(Portfolio.theme);
   sendSections();
   engine.setScroll(clamp(scrollY / st.max));
   st.active = -2;

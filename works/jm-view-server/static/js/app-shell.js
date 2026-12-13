@@ -6,8 +6,6 @@ function syncSidebarCollapseButton(collapsed) {
   btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   btn.setAttribute('title', label);
   btn.setAttribute('aria-label', label);
-  var span = btn.querySelector('span');
-  if (span) span.textContent = label;
 }
 
 function renderShell(active) {
@@ -23,10 +21,12 @@ function renderShell(active) {
   const sidebar = document.querySelector('.sidebar');
   if (sidebar) {
     sidebar.innerHTML = `
-      <a href="./index.html" class="sidebar-brand" title="jm-view-server 首页">
-        <span class="brand-mark">${icon('book')}</span>
-        <span class="brand-name">jm-view-server<small id="app-version-badge">在线演示</small></span>
-      </a>
+      <div class="sidebar-brand">
+        <button type="button" id="sidebarCollapseBtn" class="brand-toggle" onclick="toggleSidebarCollapse(this)" aria-expanded="true" aria-label="收起侧栏">
+          <span class="brand-mark" aria-hidden="true">${icon('sidebarMark')}</span>
+        </button>
+        <a href="./index.html?home=1" class="brand-name" title="回到共享目录">jm-view-server<small id="app-version-badge">在线演示</small></a>
+      </div>
       <div class="nav">
         <div class="nav-label">浏览</div>
         ${nav.map(n => `<a href="${n.href}" class="nav-item ${n.key===active?'active':''}" title="${n.label}" aria-label="${n.label}"${n.key==='upload'?' data-jmv-upload-link':''}>${icon(n.icon)}<span>${n.label}</span></a>`).join('')}
@@ -36,7 +36,6 @@ function renderShell(active) {
           <span class="sidebar-theme-label">深色模式</span>
           <button type="button" class="theme-toggle" role="switch" aria-checked="false" aria-label="切换深色模式" onclick="toggleTheme(this)"><span class="knob"></span></button>
         </div>
-        <button type="button" id="sidebarCollapseBtn" class="nav-item sidebar-collapse-btn" onclick="toggleSidebarCollapse(this)" aria-expanded="true" title="收起侧栏" aria-label="收起侧栏">${icon('panelLeft')}<span>收起侧栏</span></button>
         <button type="button" class="nav-item" onclick="window.JmvMock && window.JmvMock.resetDemo()" style="width:100%;text-align:left">${icon('reset')}<span>恢复初始内容</span></button>
         <a href="../../" class="nav-item" title="返回作品集主页" aria-label="返回作品集主页">${icon('portfolioBack')}<span>返回作品集</span></a>
         <a href="./login.html?logout=1" class="nav-item nav-item-danger" title="退出登录" aria-label="退出登录">${icon('logout')}<span>退出登录</span></a>

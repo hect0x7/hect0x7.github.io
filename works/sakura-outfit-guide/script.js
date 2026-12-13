@@ -8,12 +8,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const getWomenAssetPath = (path) => `assets/women/${getAssetStem(path)}.webp`;
     const getMenAssetPath = (path) => `assets/men-youth/${getAssetStem(path)}.webp`;
 
-    const captureText = (selector) => document.querySelector(selector)?.innerHTML ?? '';
-    const captureTexts = (selector) => [...document.querySelectorAll(selector)].map(element => element.innerHTML);
-    const captureImages = (selector) => [...document.querySelectorAll(selector)].map(image => ({
-        src: image.getAttribute('src'),
-        alt: image.getAttribute('alt')
-    }));
+    const imageElements = [...document.querySelectorAll('main img, section img')];
+    const originals = imageElements.map(image => image.getAttribute('src'));
+    const locations = [...document.querySelectorAll('.gallery-tag')].map(tag => tag.textContent.split(' '));
+    const check = document.querySelector('.icon-sakura').outerHTML;
 
     const menContent = {
         title: '男士樱花季穿搭指南｜青年与轻熟风格',
@@ -25,9 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
         climateTitle: '不装成熟，也不失分寸',
         climateIntro: '年轻化不等于堆满潮流元素，抓住版型、层次和一件风格单品就够了：',
         climateItems: [
-            '<i data-lucide="check-circle" class="icon-sakura"></i> <strong>内层</strong>：白 T、条纹衫或牛津衬衫，清爽基础款适合反复组合。',
-            '<i data-lucide="check-circle" class="icon-sakura"></i> <strong>中层</strong>：针织背心、学院开衫或轻薄卫衣，增加清爽的学院与街头气质。',
-            '<i data-lucide="check-circle" class="icon-sakura"></i> <strong>外层</strong>：棒球夹克、短风衣、宽松西装或轻机能外套，根据行程切换氛围。'
+            '<strong>内层</strong>：白 T、条纹衫或牛津衬衫，清爽基础款适合反复组合。',
+            '<strong>中层</strong>：针织背心、学院开衫或轻薄卫衣，增加清爽的学院与街头气质。',
+            '<strong>外层</strong>：棒球夹克、短风衣、宽松西装或轻机能外套，根据行程切换氛围。'
         ],
         climateTip: '提示：全身保留一个年轻焦点即可，例如棒球帽、复古球鞋或学院针织，其余单品尽量干净。',
         lookbookHeader: '五套面向大学生、青年与年轻成人的混合造型，从学院感、日系街头到轻熟通勤，覆盖赏樱的一整天。',
@@ -82,10 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '复古运动鞋适合全天步行，乐福鞋负责更成熟的场景；帆布托特或轻机能斜挎包则让造型更贴近年轻日常。'
         ],
         vibeTitle: '夜樱之后，风格仍然年轻',
-        vibeDescription: '把白天的学院与街头层次藏进一件深色外套，青年感和轻熟质感可以同时存在。',
-        images: captureImages('main img, section img'),
-        heroImage: document.querySelector('.hero-bg').style.backgroundImage,
-        vibeImage: document.querySelector('.vibe-bg').style.backgroundImage
+        vibeDescription: '把白天的学院与街头层次藏进一件深色外套，青年感和轻熟质感可以同时存在。'
     };
 
     const womenContent = {
@@ -98,9 +93,9 @@ document.addEventListener('DOMContentLoaded', () => {
         climateTitle: '年轻有层次，不被单一风格定义',
         climateIntro: '用基础层稳定舒适度，再让针织、短外套和配饰决定当天的风格方向：',
         climateItems: [
-            '<i data-lucide="check-circle" class="icon-sakura"></i> <strong>内层</strong>：白衬衫、短版上衣或柔软打底，保持舒适并留出叠穿空间。',
-            '<i data-lucide="check-circle" class="icon-sakura"></i> <strong>中层</strong>：针织背心、短开衫或薄卫衣，可切换学院、森系与轻 Y2K 氛围。',
-            '<i data-lucide="check-circle" class="icon-sakura"></i> <strong>外层</strong>：棒球夹克、短风衣、轻机能夹克或柔软西装，决定甜酷与 City Girl 的轮廓。'
+            '<strong>内层</strong>：白衬衫、短版上衣或柔软打底，保持舒适并留出叠穿空间。',
+            '<strong>中层</strong>：针织背心、短开衫或薄卫衣，可切换学院、森系与轻 Y2K 氛围。',
+            '<strong>外层</strong>：棒球夹克、短风衣、轻机能夹克或柔软西装，决定甜酷与 City Girl 的轮廓。'
         ],
         climateTip: '提示：JK 灵感学院风（成年大学生造型）只提取百褶裙、针织和领带等元素，重点仍是自然、舒适与好搭配。',
         lookbookHeader: '五套面向大学生、青年与年轻成人的造型，把学院灵感、甜酷、森系、City Girl 与轻 Y2K 放进真实赏樱行程。',
@@ -173,7 +168,19 @@ document.addEventListener('DOMContentLoaded', () => {
         vibeDescription: '把白天的学院、森系或轻 Y2K 藏进一件保暖外套，青年感与轻熟氛围不必二选一。'
     };
 
-    const imageElements = [...document.querySelectorAll('main img, section img')];
+    const texts = selector => [...document.querySelectorAll(selector)].map(el => el.textContent);
+    const chinese = {
+        nav: texts('.nav-links a'),
+        sections: texts('.section-header h2'),
+        explore: document.querySelector('.btn-primary span').textContent,
+        group: '选择穿搭版本',
+        menLabel: '男士',
+        womenLabel: '女士',
+        status: ['当前为男士穿搭版本', '当前为女士穿搭版本'],
+        galleryTitles: texts('.gallery-title'),
+        men: menContent,
+        women: womenContent
+    };
     const heroBackground = document.querySelector('.hero-bg');
     const vibeBackground = document.querySelector('.vibe-bg');
 
@@ -192,19 +199,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    const updateImages = (audience) => {
+    const updateImages = (audience, labels, content) => {
+        const alt = [
+            content.climateTitle,
+            ...content.looks.map(look => look.title),
+            ...labels.galleryTitles,
+            ...content.detailTitles
+        ];
+        const asset = audience === 'women' ? getWomenAssetPath : getMenAssetPath;
         imageElements.forEach((image, index) => {
-            const original = menContent.images[index];
-            if (!original) {
-                return;
-            }
-
-            image.src = audience === 'women' ? getWomenAssetPath(original.src) : getMenAssetPath(original.src);
-            if (audience === 'women') {
-                image.alt = `${original.alt}女士樱花季穿搭展示`;
-            } else {
-                image.alt = `${original.alt}男士青年穿搭展示`;
-            }
+            const src = asset(originals[index]);
+            if (image.getAttribute('src') !== src) image.src = src;
+            image.alt = alt[index];
         });
 
         if (audience === 'women') {
@@ -218,8 +224,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const applyAudience = (audience, announce = true) => {
-        const content = audience === 'women' ? womenContent : menContent;
+    const applyAudience = (audience) => {
+        const labels = Portfolio.lang === 'zh' ? chinese : springLocales[Portfolio.lang];
+        const content = labels[audience];
         document.body.classList.add('audience-changing');
         document.documentElement.dataset.audience = audience;
         document.title = content.title;
@@ -227,13 +234,21 @@ document.addEventListener('DOMContentLoaded', () => {
             metaDescription.content = content.description;
         }
 
+        setTexts('.nav-links a', labels.nav);
+        setTexts('.section-header h2', labels.sections);
+        setText('.btn-primary span', labels.explore);
+        document.querySelector('.audience-switch').setAttribute('aria-label', labels.group);
+        setTexts('.gallery-title', labels.galleryTitles);
+        setTexts('.gallery-tag', locations.map(([date, city]) =>
+            date + ' ' + (labels === chinese ? city : labels.cities[city])
+        ));
         setText('.hero-content h1', content.heroTitle);
         setText('.hero-content > p:not(.audience-kicker)', content.heroDescription);
         setText('.audience-kicker', content.audienceKicker);
         setText('#climate .section-header p', content.climateHeader);
         setText('#climate .text-box h3', content.climateTitle);
         setText('#climate .text-box > p:not(.highlight-text)', content.climateIntro);
-        setTexts('#climate .feature-list li', content.climateItems);
+        setTexts('#climate .feature-list li', content.climateItems.map(item => check + ' ' + item));
         setText('#climate .highlight-text', content.climateTip);
         setText('#lookbook .section-header p', content.lookbookHeader);
         document.querySelectorAll('.look-item').forEach((item, index) => {
@@ -250,29 +265,16 @@ document.addEventListener('DOMContentLoaded', () => {
         setTexts('.detail-card p', content.detailDescriptions);
         setText('.vibe-content h2', content.vibeTitle);
         setText('.vibe-content p', content.vibeDescription);
-        updateImages(audience);
+        updateImages(audience, labels, content);
 
         audienceButtons.forEach(button => {
             const isActive = button.dataset.audience === audience;
+            button.textContent = labels[button.dataset.audience + 'Label'];
             button.classList.toggle('is-active', isActive);
             button.setAttribute('aria-pressed', String(isActive));
         });
 
-        if (audienceStatus) {
-            audienceStatus.textContent = announce
-                ? `已切换至${audience === 'women' ? '女士' : '男士'}穿搭版本`
-                : `当前为${audience === 'women' ? '女士' : '男士'}穿搭版本`;
-        }
-
-        try {
-            localStorage.setItem('sakura-outfit-audience', audience);
-        } catch (error) {
-            console.warn('无法保存穿搭版本偏好。', error);
-        }
-
-        if (window.lucide) {
-            window.lucide.createIcons();
-        }
+        audienceStatus.textContent = labels.status[audience === 'women' ? 1 : 0];
 
         requestAnimationFrame(() => {
             document.body.classList.remove('audience-changing');
@@ -280,7 +282,14 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     audienceButtons.forEach(button => {
-        button.addEventListener('click', () => applyAudience(button.dataset.audience));
+        button.addEventListener('click', () => {
+            applyAudience(button.dataset.audience);
+            try {
+                localStorage.setItem('sakura-outfit-audience', button.dataset.audience);
+            } catch (error) {
+                if (!['SecurityError', 'QuotaExceededError'].includes(error.name)) throw error;
+            }
+        });
     });
 
     let savedAudience = 'men';
@@ -293,15 +302,12 @@ document.addEventListener('DOMContentLoaded', () => {
         console.warn('无法读取穿搭版本偏好。', error);
     }
 
-    applyAudience(savedAudience, false);
+    Portfolio.onLanguage(() => applyAudience(document.documentElement.dataset.audience || savedAudience));
 
-    window.addEventListener('scroll', () => {
-        if (window.scrollY > 50) {
-            navbar.classList.add('scrolled');
-        } else {
-            navbar.classList.remove('scrolled');
-        }
-    });
+    const syncNav = () => navbar.classList.toggle('scrolled', window.scrollY > 50);
+    syncNav();
+    window.addEventListener('scroll', syncNav, { passive: true });
+    window.addEventListener('pageshow', syncNav);
 
     const revealElements = document.querySelectorAll('.reveal');
 

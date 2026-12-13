@@ -1349,11 +1349,6 @@ function setLanguage(language) {
     currentLanguage = language;
     document.documentElement.lang = language === 'zh' ? 'zh-CN' : language;
     document.title = dictionary.siteTitle;
-    document.querySelectorAll('[data-lang]').forEach(button => {
-        const active = button.dataset.lang === language;
-        button.classList.toggle('active', active);
-        button.setAttribute('aria-pressed', String(active));
-    });
     document.querySelectorAll('[data-copy]').forEach(element => {
         if (dictionary[element.dataset.copy]) element.textContent = dictionary[element.dataset.copy];
     });
@@ -1369,10 +1364,8 @@ function setLanguage(language) {
         item.setAttribute('aria-label', dictionary.sceneAria.replace('{n}', String(index + 1)));
     });
     updateAutoplayUI(dictionary);
-    localStorage.setItem('hanami-language', language);
 }
 
-document.querySelectorAll('[data-lang]').forEach(button => button.addEventListener('click', () => setLanguage(button.dataset.lang)));
-setLanguage(localStorage.getItem('hanami-language') || 'zh');
+Portfolio.onLanguage(setLanguage);
 if (reducedMotion.matches) disableAutoplay();
 measure();

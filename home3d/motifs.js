@@ -8,7 +8,7 @@ export const MAX_N = TEX_W * TEX_H;
 
 export const LAYER = {
   TEXT: 0,
-  RING: 1,
+  SOLAR: 1,
   FLAG: 2,
   SAKURA: 3,
   MOMIJI: 4,
@@ -22,13 +22,13 @@ const SLUG_MAP = {
   'sakura-outfit-guide': LAYER.SAKURA,
   'momiji-style-guide': LAYER.MOMIJI,
   'jm-view-server': LAYER.COMIC,
-  'cosmic-spacetime': LAYER.RING,
+  'cosmic-spacetime': LAYER.SOLAR,
 };
 
 export function slugToLayer(slug) {
-  if (!slug) return LAYER.RING;
+  if (!slug) return LAYER.SOLAR;
   if (SLUG_MAP[slug] !== undefined) return SLUG_MAP[slug];
-  return LAYER.RING;
+  return LAYER.SOLAR;
 }
 
 function mulberry32(seed) {
@@ -48,29 +48,47 @@ function gauss(rng) {
 
 const TAU = Math.PI * 2;
 
-// ---------- 默认星环（双环缝精密天体环） ----------
-function genRing(out, n, rng) {
+// 依次为水星至海王星。为小画幅压缩轨道间距，放大行星半径，角速度保留开普勒比例。
+// 每行的轨道半径、球半径和初相位供行星和粒子共同使用。
+export const PLANETS = [
+  [0.37, 0.031, 2.94], [0.53, 0.048, 5.66],
+  [0.70, 0.058, 0.22], [0.87, 0.039, 3.79],
+  [1.22, 0.137, 3.23], [1.54, 0.111, 1.129],
+  [1.86, 0.077, 5.51], [2.16, 0.072, 3.04],
+];
+
+function genSolarSystem(out, n, rng) {
   for (let i = 0; i < n; i++) {
     const k = rng();
-    let r, y, c;
-    if (k < 0.48) {
-      r = 1.28 + gauss(rng) * 0.045;
-      y = gauss(rng) * 0.018;
-      c = 0.04 + rng() * 0.28;
-    } else if (k < 0.74) {
-      r = 1.72 + gauss(rng) * 0.03;
-      y = gauss(rng) * 0.012;
-      c = 0.78 + rng() * 0.26;
-    } else if (k < 0.86) {
-      r = 2.08 + gauss(rng) * 0.02;
-      y = gauss(rng) * 0.01;
-      c = 0.92 + rng() * 0.22;
+    let r, y, c, angle;
+    if (k < 0.51) {
+      // 外圈的周长更大，分给外圈更多样本。每条轨道轻微散焦。
+      const j = Math.floor(Math.pow(rng(), 0.66) * PLANETS.length);
+      const [orbit, size, phase] = PLANETS[j];
+      const spread = j < 4 ? 0.006 : 0.017;
+      if (k < 0.079) {
+        // 在行星身后留一束稀疏星尘。负值标记它跟随的轨道半径，避免公转时逐渐散开。
+        const lag = rng() ** 1.7;
+        angle = phase - size / orbit - lag * 0.84;
+        r = orbit + gauss(rng) * (spread + size * (0.06 + 0.68 * lag));
+        y = gauss(rng) * size * (0.12 + 0.38 * lag);
+        c = -orbit;
+      } else {
+        r = orbit + gauss(rng) * spread;
+        y = gauss(rng) * spread * 0.54;
+        c = j < 4 ? 0.04 + rng() * 0.20 : 0.46 + j * 0.055 + rng() * 0.12;
+      }
+    } else if (k < 0.73) {
+      // 火星和木星之间的主带由几道疏密不同的碎石流组成。
+      r = 1.038 + gauss(rng) * (rng() < 0.58 ? 0.042 : 0.138);
+      y = gauss(rng) * 0.041;
+      c = rng() < 0.35 ? 0.07 + rng() * 0.18 : 0.34 + rng() * 0.30;
     } else {
-      r = 0.95 + Math.pow(rng(), 0.65) * 1.55;
+      r = 2.36 + gauss(rng) * (rng() < 0.64 ? 0.082 : 0.44);
       y = gauss(rng) * 0.09;
-      c = 0.18 + rng() * 0.78;
+      c = 0.48 + rng() * 0.52;
     }
-    const a = rng() * TAU;
+    const a = angle ?? rng() * TAU;
     out[i * 4] = Math.cos(a) * r;
     out[i * 4 + 1] = y;
     out[i * 4 + 2] = Math.sin(a) * r;
@@ -386,7 +404,7 @@ function genStardust(out, n, rng) {
 export function buildStaticLayers(n) {
   const layers = {};
   const make = (seed, fn) => { const a = new Float32Array(n * 4); fn(a, n, mulberry32(seed)); return a; };
-  layers[LAYER.RING] = make(11, genRing);
+  layers[LAYER.SOLAR] = make(11, genSolarSystem);
   layers[LAYER.FLAG] = make(23, genFlag);
   layers[LAYER.SAKURA] = make(37, genSakura);
   layers[LAYER.MOMIJI] = make(41, genMomiji);
@@ -429,7 +447,7 @@ export function buildTextLayer(n, text = 'hect0x7') {
   const rng = mulberry32(97);
   const fCount = fillPts.length / 2, eCount = edgePts.length / 2;
   if (fCount + eCount === 0) {
-    genRing(out, n, rng);
+    genSolarSystem(out, n, rng);
     return out;
   }
   const w = Math.max(1, maxX - minX), cx = (minX + maxX) / 2, cy = ch / 2;

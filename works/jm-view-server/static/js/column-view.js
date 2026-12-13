@@ -803,7 +803,7 @@
         recalculateVisibleLimit();
         setCurrentPath(getActivePath());
         updateHistory(true);
-        loadVisible();
+        return loadVisible();
     }
 
     function setBatchMode(enabled) {

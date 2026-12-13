@@ -1,7 +1,8 @@
 /* 《时空织物 · 一束光子的 138 亿年》 — 纯影院深空叙事 HUD（零工作台控件、零暴露滑块） */
 :root {
-  color-scheme: dark light;
+  color-scheme: dark;
   --stage-bg: #04060c;
+  --menu-bg: #111823;
   --ink: #f2ebdc;
   --ink-soft: rgba(242, 235, 220, 0.80);
   --cue-muted: #b8c4d9;
@@ -75,7 +76,6 @@ body.is-dragging { cursor: grabbing; }
 }
 html.layout-static .static-fallback { display: grid; }
 html.layout-static #stageCanvas,
-html.layout-static .cinema-hud,
 html.layout-static .boot-curtain { display: none; }
 
 .static-card {
@@ -214,7 +214,8 @@ html.layout-static .boot-curtain { display: none; }
 .back-link {
   pointer-events: auto;
   cursor: pointer;
-  color: rgba(214, 222, 238, 0.62);
+  color: var(--ink-soft);
+  min-height: 30px;
   text-decoration: none;
   font-family: var(--mono);
   font-size: 11px;
@@ -257,7 +258,9 @@ html.layout-static .boot-curtain { display: none; }
   pointer-events: auto;
 }
 .act-links a {
-  flex: 1;
+  flex: auto;
+  white-space: nowrap;
+  min-height: 28px;
   text-align: center;
   padding: 6px 0 2px;
   font: 11px/1.4 var(--sans);
@@ -273,6 +276,8 @@ html.layout-static .boot-curtain { display: none; }
 
 /* 右上角：声景胶囊 + 影院自动叙事胶囊 */
 .hud-top-right {
+  --tool-height: 34px;
+  --tool-size: 12px;
   position: fixed;
   top: max(18px, env(safe-area-inset-top));
   right: max(20px, env(safe-area-inset-right));
@@ -283,8 +288,8 @@ html.layout-static .boot-curtain { display: none; }
 }
 
 .icon-pill {
-  width: 34px;
-  height: 34px;
+  width: var(--tool-height);
+  height: var(--tool-height);
   border-radius: 999px;
   border: 1px solid var(--glass-border);
   background: var(--glass-bg);
@@ -303,8 +308,8 @@ html.layout-static .boot-curtain { display: none; }
 }
 
 .icon-svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.65;
@@ -317,7 +322,7 @@ html.layout-static .boot-curtain { display: none; }
 
 .story-pill {
   appearance: none;
-  height: 34px;
+  height: var(--tool-height);
   padding: 0 13px;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
@@ -327,7 +332,7 @@ html.layout-static .boot-curtain { display: none; }
   align-items: center;
   gap: 7px;
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: var(--tool-size);
   letter-spacing: 0.14em;
   cursor: pointer;
   backdrop-filter: blur(10px);
@@ -444,47 +449,99 @@ html.layout-static .boot-curtain { display: none; }
   transform: translateY(4px);
 }
 
-@media (max-width: 600px) {
+/* 语言菜单与声音、播放共用固定的深色舞台。 */
+.hud-top-right .portfolio-controls {
+  --tool-text: var(--ink);
+  --tool-accent: var(--gold);
+  --tool-line: var(--glass-border);
+  --tool-paper: var(--menu-bg);
+  --tool-font: var(--sans);
+  color-scheme: dark;
+  background: var(--glass-bg);
+  backdrop-filter: blur(10px);
+}
+.hud-top-right .portfolio-controls .pref-list { border-color: var(--gold-line); }
+.hud-top-right .story-pill { white-space: nowrap; }
+.back-link:focus-visible, .act-links a:focus-visible { outline: 2px solid var(--gold); }
+.act-links:lang(en) { gap: 8px; }
+.chapter-title:lang(ja) { letter-spacing: .06em; }
+:is(.chapter-title, .boot-label, .story-pill, .static-title, .hover-part-pill, .narrative-line, .narrative-cue):lang(en) {
+  letter-spacing: .025em;
+}
+.chapter-title, .narrative-line, .narrative-cue, .hover-part-pill { text-wrap: balance; }
+.narrative-line:lang(en) { font-size: clamp(15px, 1.25vw, 18px); }
+html.layout-static .static-fallback {
+  padding: 84px 18px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+html.layout-static .hud-top-left,
+html.layout-static .hud-top-right > button,
+html.layout-static .cinema-subtitles,
+html.layout-static .cinema-hud::after { display: none; }
+html.layout-static .hud-top-right .pref-list { right: 0; }
+@media (max-width: 720px) {
   .hud-top-left {
-    top: max(12px, env(safe-area-inset-top));
-    left: max(12px, env(safe-area-inset-left));
-    padding: 7px 11px 8px;
-    max-width: calc(100vw - 154px);
-  }
-  .hud-top-right {
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    max-width: none;
+    padding: 6px 10px 3px;
     gap: 6px;
   }
-  .chapter-title {
-    font-size: 13.5px;
-    letter-spacing: 0.12em;
+  .hud-top-right {
+    --tool-height: 38px;
+    top: calc(max(10px, env(safe-area-inset-top)) + 6px);
+    right: calc(max(10px, env(safe-area-inset-right)) + 10px);
+    gap: 6px;
   }
-  .chapter-sub {
-    font-size: 8.5px;
-    letter-spacing: 0.12em;
+  .back-link { min-height: 36px; letter-spacing: .04em; }
+  .back-link .portfolio-name { display: inline; }
+  .chapter-title { font-size: 14px; }
+  .chapter-sub { display: none; }
+  .story-pill { padding-inline: 11px; letter-spacing: .06em; }
+  .act-links { gap: 3px; }
+  .act-links a { min-height: 33px; padding-block: 8px; }
+  .act-links:lang(en) { gap: 4px; }
+  .cinema-subtitles { width: min(92vw, 540px); gap: 8px; }
+  .narrative-cue { font-size: 12px; line-height: 1.55; }
+  .hover-part-pill { font-size: 11px; letter-spacing: .05em; }
+}
+@media (max-width: 720px) and (orientation: portrait), (max-width: 720px) and (min-height: 501px) {
+  html:not(.layout-static) .hud-top-right .pref-list { top: calc(100% + 78px); }
+}
+@media (max-width: 365px) {
+  .back-link .portfolio-name { display: none; }
+  .back-link { min-width: 38px; }
+  .act-links a:lang(en) { font-size: 10px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-top-left {
+    top: 6px;
+    left: 8px;
+    right: auto;
+    max-width: calc(100vw - 246px);
+    gap: 0;
+    padding: 4px 10px;
   }
-  .story-pill {
-    height: 32px;
-    padding: 0 10px;
-    font-size: 11px;
-  }
-  .icon-pill {
-    width: 32px;
-    height: 32px;
-  }
-  .cinema-subtitles {
-    bottom: max(20px, calc(env(safe-area-inset-bottom) + 14px));
-    width: min(92vw, 440px);
-  }
-  .narrative-line {
-    font-size: 14px;
-    letter-spacing: 0.08em;
-  }
-  .narrative-cue {
-    font-size: 11px;
-    letter-spacing: 0.06em;
-  }
+  .hud-top-right { top: 10px; right: 10px; gap: 5px; }
+  html:not(.layout-static) .hud-top-right .pref-list { left: 0; right: auto; }
+  html.layout-static .static-fallback { padding: 58px 16px 12px; }
+  .static-card { padding: 16px 18px; }
+  .static-title { margin-bottom: 8px; font-size: 19px; }
+  .static-desc { margin-bottom: 12px; line-height: 1.5; }
+  .chapter-placard { display: none; }
+  .act-links { min-width: min(300px, 100vw - 266px); }
+  .act-links a { font-size: 10px; min-height: 25px; padding-block: 5px; }
+  .cinema-subtitles { bottom: 9px; width: min(92vw, 690px); gap: 5px; }
+  .narrative-line, .narrative-line:lang(en) { font-size: 13px; }
+  .narrative-cue { font-size: 11px; }
+}
+
+@media (max-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .hud-top-left { right: 8px; max-width: none; }
+  .hud-top-right { right: 18px; }
+  html:not(.layout-static) .hud-top-right .pref-list { top: calc(100% + 40px); }
 }
 
 html.reduced-motion .boot-reticle,

@@ -1,5 +1,5 @@
 // 页面负责交互与布局，离屏画布负责粒子模拟和绘制。
-import { createHome3D } from './engine.js?v=23';
+import { createHome3D } from './engine.js?v=25';
 
 let renderer;
 self.onmessage = ({ data: [method, ...args] }) => {

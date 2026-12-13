@@ -4,12 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>名场面电台 · 看本</title>
+  <title>随机浏览 · 看本</title>
   <link rel="manifest" href="static/manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" type="image/png" href="static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="static/icons/icon-192.png">
+  <link rel="stylesheet" href="../../portfolio.css?v=2">
+  <script src="../../portfolio.js?v=2"></script>
   <script>
     (function() {
       try {
@@ -18,18 +20,18 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="static/css/app.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.14.2">
   <link rel="stylesheet" href="static/css/discovery.css?v=0.3.14">
-  <link rel="stylesheet" href="static/css/radio.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/radio.css?v=0.3.14.2">
 
   <script src="static/js/vfs-seed.js?v=0.3.14"></script>
-  <script src="static/js/mock-backend.js?v=0.3.14"></script>
+  <script src="static/js/mock-backend.js?v=0.3.14.2"></script>
   <script src="static/js/mock-library.js?v=0.3.14"></script>
-  <script defer src="static/js/page-bootstrap.js?v=0.3.14"></script>
-  <script defer src="static/js/app.js?v=0.3.14"></script>
+  <script defer src="static/js/page-bootstrap.js?v=0.3.14.2"></script>
+  <script defer src="static/js/app.js?v=0.3.14.2"></script>
   <script defer src="static/js/discovery.js?v=0.3.14"></script>
 
-  <script defer src="static/js/radio.js?v=0.3.14"></script>
+  <script defer src="static/js/radio.js?v=0.3.14.2"></script>
 </head>
 <body class="discovery discovery-radio">
 
@@ -39,7 +41,7 @@
       <a class="ds-back ds-link" href="./favorites.html" aria-label="返回收藏图片">
         <span data-ds-icon="chevronRight" class="ds-left"></span><span>收藏图片</span>
       </a>
-      <h1><span data-ds-icon="radio"></span>名场面电台</h1>
+      <h1><span data-ds-icon="shuffle"></span>随机浏览</h1>
 
   <div class="radio-tools">
     <span data-demo-theme></span>
@@ -60,15 +62,12 @@
       <section class="ds-panel" aria-labelledby="bookTitle">
 
   <div class="radio-meta">
-    <span class="radio-wave" aria-hidden="true">
-      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-    </span>
     <span id="radioCount"></span>
     <time id="radioDate"></time>
   </div>
   <h2 id="bookTitle" aria-live="polite"></h2>
   <div class="radio-context">
-    <div class="radio-pages" role="group" aria-label="翻原本">
+    <div class="radio-pages" role="group" aria-label="翻原书">
       <button type="button" id="pagePrev" class="ds-icon-button" title="上一页 (←)" aria-label="上一页">
         <span data-ds-icon="chevronRight" class="ds-left"></span>
       </button>
@@ -84,7 +83,7 @@
     </button>
   </div>
   <div class="ds-actions">
-    <a id="startReading" class="btn ds-primary"><span data-ds-icon="book"></span>从这里看</a>
+    <a id="startReading" class="btn ds-primary"><span data-ds-icon="book"></span>从这页开始读</a>
   </div>
   <div class="radio-nav" role="group" aria-label="切换收藏">
     <button type="button" id="radioPrev" class="btn" title="上一张收藏 (↑)">
@@ -98,14 +97,14 @@
         <p class="ds-tips">
           <span class="ds-touch-tip">上下滑动换收藏 · 左右翻页 · 轻点看大图</span>
           <span class="ds-key-tip">
-  <kbd>↑</kbd><kbd>↓</kbd> 换收藏　<kbd>←</kbd><kbd>→</kbd> 翻原本　<kbd>F</kbd> 看大图
+  <kbd>↑</kbd><kbd>↓</kbd> 换收藏　<kbd>←</kbd><kbd>→</kbd> 翻原书　<kbd>F</kbd> 看大图
 </span>
         </p>
       </section>
     </div>
     <section id="playerState" class="ds-state" role="status">
-      <span data-ds-icon="radio"></span>
-      <h2 id="stateTitle">正在调取收藏</h2>
+      <span data-ds-icon="shuffle"></span>
+      <h2 id="stateTitle">正在读取收藏图片…</h2>
       <p id="stateMessage"></p>
       <div>
         <button id="retry" type="button" class="btn btn-outline" hidden>重试</button>

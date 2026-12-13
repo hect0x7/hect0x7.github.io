@@ -56,11 +56,12 @@
 .cut-picker-frames [aria-pressed="true"] { border-color: var(--brand); }
 .cut-picker-frames [aria-pressed="true"] img, .cut-picker-frames button:hover img { opacity: 1; }
 .cut-picker-frames [aria-pressed="true"] span { background: var(--brand); }
+.cut-picker-hint { color: var(--text-secondary); font-size: 13px; line-height: 1.6; margin: 0 0 8px; text-wrap: pretty; }
 .cut-picker-presets { display: flex; gap: 4px; }
 .cut-picker-presets button {
   flex: 1; min-height: 44px; border-radius: var(--r-md); color: var(--text-secondary); font-size: 14px;
 }
-.cut-picker-presets [data-range="nearby"] { flex: 1.4; }
+.cut-picker-presets [data-range="single"], .cut-picker-presets [data-range="nearby"] { flex: 1.4; }
 .cut-picker-presets button:hover { background: var(--surface-hover); }
 .cut-picker-presets button[aria-pressed="true"] { color: var(--brand); background: var(--brand-soft); font-weight: 600; }
 .cut-picker label { display: grid; gap: 5px; min-width: 0; font-size: 13px; color: var(--text-secondary); }
@@ -93,8 +94,9 @@
   .cut-picker label { gap: 1px; }
   .cut-picker-range, .cut-picker-destination:has(label:not([hidden])) { margin-top: 6px; gap: 6px; }
   .cut-picker-status { margin: 6px 0; }
+  .cut-picker-hint { margin-bottom: 4px; font-size: 12px; }
 }
-@media (min-width: 580px) and (max-height: 660px) {
+@media (min-width: 540px) and (max-height: 660px) {
   .cut-picker { width: min(840px, calc(100vw - 24px)); }
   .cut-picker form, .cut-picker fieldset { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 20px; align-items: center; }
   .cut-picker header, .cut-picker fieldset { grid-column: 1 / -1; }
@@ -104,6 +106,12 @@
   .cut-picker-status { margin: 0; }
   .cut-picker footer { flex-wrap: wrap; gap: 6px; }
   .cut-picker footer .btn { padding: 0 8px; }
+}
+@media (min-width: 540px) and (max-height: 340px) {
+  .cut-picker form { padding-block: 6px; }
+  .cut-picker header, .cut-picker fieldset { margin-bottom: 4px; }
+  .cut-picker-strip { margin-block: 4px; padding-block: 3px; }
+  .cut-picker-frames button { max-height: 64px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cut-picker[open] { animation: none; }

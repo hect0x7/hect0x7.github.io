@@ -1,9 +1,10 @@
 // 赤日奇点 / Crimson Singularity —— 首页 WebGL2 引擎
 // 纯 WebGL2 + GLSL + 原生 ES module，无任何第三方依赖。
-import * as S from './shaders.js?v=23';
-import { TEX_W, TEX_H, MAX_N, LAYER, LAYER_COUNT, slugToLayer, buildStaticLayers, buildTextLayer, buildNoiseData } from './motifs.js?v=16';
+import * as S from './shaders.js?v=25';
+import { TEX_W, TEX_H, MAX_N, LAYER, LAYER_COUNT, PLANETS, slugToLayer, buildStaticLayers, buildTextLayer, buildNoiseData } from './motifs.js?v=17';
 
 const NOISE_SIZE = 256;
+const planetData = new Float32Array(PLANETS.flat());
 const IGNITION_START = 0.22;
 const IGNITION_END = 1.22;
 
@@ -18,7 +19,7 @@ const QUALITY = [
 // 长按时从相机中心到各造型最远横向轮廓的距离，含旋转余量。
 const INSPECT_WIDTH = {
   [LAYER.FLAG]: 1.48, [LAYER.SAKURA]: 2.93, [LAYER.MOMIJI]: 2.94,
-  [LAYER.COMIC]: 3.08, [LAYER.RING]: 2.55,
+  [LAYER.COMIC]: 3.08, [LAYER.SOLAR]: 2.55,
 };
 
 // ---------------- 向量 / 矩阵 ----------------
@@ -66,6 +67,25 @@ function mul3(a, b) {
   const o = new Array(9);
   for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 3 + r] = a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2];
   return o;
+}
+
+// 沿黄道面绕日转动，俯仰始终保留一段看得见轨道间距的夹角。
+function solarView(plane, yaw, pitch) {
+  const elevation = clamp(Math.asin(plane[5]) + pitch * .72, .27, 1.18);
+  const x = Math.cos(elevation) * Math.sin(yaw);
+  const y = Math.sin(elevation);
+  const z = Math.cos(elevation) * Math.cos(yaw);
+  return [0, 1, 2].map(i => plane[i] * x + plane[i + 3] * y + plane[i + 6] * z);
+}
+
+// 拟合倾斜圆盘的投影。把透视产生的中心偏移补回去，拖动视角时外轨道仍在标题以上。
+function fitOrbits(plane, right, up, f, depth, tanY, aspect) {
+  const normal = plane.slice(3, 6);
+  const nx = dot(normal, right), ny = dot(normal, up), nz = dot(normal, f);
+  const limit = (n, span) => depth * span / Math.sqrt(1 - n*n + span*span * (1 - nz*nz));
+  const radius = Math.min(limit(nx, 0.91 * tanY * aspect), limit(ny, 0.715 * tanY));
+  const shift = scl(add(scl(right, nx), scl(up, ny)), -nz * radius*radius / depth);
+  return { shift, scale: radius / 2.36 };
 }
 
 // ---------------- 镜头叙事关键帧（u: 0 hero → 1 works → 2.38 about 入口 → 3.0 页脚） ----------------
@@ -159,6 +179,88 @@ function fbo(gl, colors, depthRb = null) {
   return { f, ok };
 }
 
+// 随手势改变夜空的时角。记录快门打开和关闭时的方位，把水面的时间稍稍推迟。
+function createExposure() {
+  const echo = new Float32Array([0, 0, -1, 0, 0, -1]);
+  let press = null, release = null;
+  let turn = 0, span = 0, mirror = 0, reflectedSpan = 0;
+  const limit = 0.84;
+  function drag(x, y, width, height, coarse) {
+    const now = performance.now();
+    const slop = coarse ? 9 : 6;
+    if (!press) {
+      release = null;
+      press = { x, y, width, height, start: now, base: turn, origin: turn - span, aim: turn, moved: false, manual: false };
+      return;
+    }
+    const p = press;
+    const dx = (x - p.x) * p.width * .5;
+    const dy = (y - p.y) * p.height * .5;
+    if (Math.hypot(dx, dy) > slop) p.moved = true;
+    if (!p.manual && Math.abs(dx) > slop) {
+      p.manual = true;
+      p.base = turn;
+    }
+    if (!p.manual) return;
+    const distance = Math.sign(dx) * Math.max(0, Math.abs(dx) - slop);
+    const sweep = distance / Math.min(p.width, p.height * 1.75);
+    const room = Math.max(.001, limit - Math.sign(sweep) * p.base);
+    p.aim = p.base + room * Math.tanh(2.78 * sweep / room);
+  }
+  function finish(cancel) {
+    if (!press) return;
+    const now = performance.now();
+    const { x, y, moved, manual, start, aim, origin } = press;
+    press = null;
+    if (!cancel && !moved && now - start < 410) {
+      // 留下两次独立的点光，快速连点时旧的水纹能自然散去。
+      echo.copyWithin(3, 0, 3);
+      echo[0] = x * .5 + .5;
+      echo[1] = y * .5 + .5;
+      echo[2] = 0;
+    }
+    const end = manual ? clamp(aim + .19 * (aim - turn), -limit, limit) : turn;
+    release = { start: now, angle: end, span: end - origin, cancel };
+  }
+  function update(dt, now) {
+    if (press) {
+      const p = press;
+      // 只按住时缓缓延长曝光，中途横拖即可从当前角度接手。
+      if (!p.moved) p.aim = lerp(p.base, .91 * limit, smooth(305, 2800, now - p.start));
+      turn = lerp(turn, p.aim, 1 - Math.exp(-dt * 14));
+      span = turn - p.origin;
+    } else if (release) {
+      const t = Math.max(0, now - release.start) * (release.cancel ? 3.5 : 1);
+      const close = smooth(130, 1150, t);
+      const drift = 1 - smooth(220, 1970, t);
+      const ease = 1 - Math.exp(-dt * 15);
+      turn = lerp(turn, release.angle * drift, ease);
+      span = lerp(span, release.span * (1 - close), ease);
+      if (t > 2060 && Math.abs(turn) + Math.abs(span) < .0001) {
+        release = null;
+        turn = span = 0;
+      }
+    }
+    const lag = 1 - Math.exp(-dt * 7);
+    mirror = lerp(mirror, turn, lag);
+    reflectedSpan = lerp(reflectedSpan, span, lag);
+    for (let i = 2; i < echo.length; i += 3) {
+      if (echo[i] >= 0) echo[i] = echo[i] + dt > 1.65 ? -1 : echo[i] + dt;
+    }
+  }
+  function clear() {
+    press = release = null;
+    turn = span = mirror = reflectedSpan = 0;
+    echo[2] = echo[5] = -1;
+  }
+  return {
+    drag, finish, update, clear, echo,
+    get held() { return !!press; },
+    get turn() { return turn; }, get span() { return span; },
+    get mirror() { return mirror; }, get reflectedSpan() { return reflectedSpan; },
+  };
+}
+
 function noop() {}
 
 // =====================================================================
@@ -178,11 +280,12 @@ export function createHome3D(canvas, opts = {}) {
     ready: false,
     last: 0,
     time: reduced ? 24.0 : 0,
+    solarTime: 0,
     introStart: null,
     introT: reduced ? 99 : 0,
     scrollTarget: 0,
     scroll: 0,
-    sections: { hero: [0, 0.25], works: [0.25, 0.75], about: [0.75, 1], textBottom: 0 },
+    sections: { hero: [0, 0.25], works: [0.25, 0.75], about: [0.75, 1], textBottom: 0, workCard: [.24, .34] },
     heroAim: null,
     pointerT: [0, 0],
     pointer: [0, 0],
@@ -201,8 +304,8 @@ export function createHome3D(canvas, opts = {}) {
     yaw: 0,
     pitch: 0,
     easingPreview: false,
-    motifA: LAYER.RING,
-    motifB: LAYER.RING,
+    motifA: LAYER.SOLAR,
+    motifB: LAYER.SOLAR,
     morph: 1,
     morphPrev: 1,
     flare: 0,
@@ -234,6 +337,7 @@ export function createHome3D(canvas, opts = {}) {
   const coarse = viewport?.coarse ?? matchMedia('(pointer: coarse)').matches;
   st.level = coarse ? 1 : 0;
   const startLevel = st.level;
+  const exposure = createExposure();
 
   const diskRot = mul3(rotZ(-0.235), rotX(0.13));
   const diskAxis = [diskRot[3], diskRot[4], diskRot[5]];
@@ -295,7 +399,8 @@ export function createHome3D(canvas, opts = {}) {
       });
       gl.bindBuffer(gl.ARRAY_BUFFER, null);
       gl.bindVertexArray(res.vao);
-      res.sim = program(gl, S.SIM_VS, S.SIM_FS, 'sim', ['oPos', 'oVel']);
+      res.finale = opts.startAtSea && parallel && typeof document === 'undefined' ? parallel : null;
+      res.sim = program(gl, res.finale ? S.FINALE_VS : S.SIM_VS, S.SIM_FS, 'sim', ['oPos', 'oVel']);
     }
     res.part = program(gl, S.particleVertex(res.direct), S.PARTICLE_FS, 'particles');
     res.bg = program(gl, S.FULLSCREEN_VS, S.BG_FS, 'background');
@@ -304,7 +409,10 @@ export function createHome3D(canvas, opts = {}) {
     res.up = program(gl, S.FULLSCREEN_VS, S.BLOOM_UP_FS, 'bloomUp');
     res.comp = program(gl, S.FULLSCREEN_VS, S.COMPOSITE_FS, 'composite');
 
+    if (res.finale) res.journey = program(gl, S.SIM_VS, S.SIM_FS, 'journey', ['oPos', 'oVel']);
     const programs = [res.sim, res.part, res.bg, res.sun, res.down, res.up, res.comp].filter(Boolean);
+    // 行星程序与首屏并行编译，进入对应作品时才读取链接状态。
+    res.solar = program(gl, S.SOLAR_VS, S.SOLAR_FS, 'solar');
     gl.flush();
 
     // 构造点云与 GPU 编译同时进行。上下文恢复时可复用这些确定性数据。
@@ -393,7 +501,7 @@ export function createHome3D(canvas, opts = {}) {
   function freeAll() {
     if (!R) return;
     freeTargets();
-    for (const k of ['sim', 'part', 'bg', 'sun', 'down', 'up', 'comp']) if (R[k]) gl.deleteProgram(R[k].p);
+    for (const k of ['sim', 'journey', 'part', 'bg', 'sun', 'solar', 'down', 'up', 'comp']) if (R[k]) gl.deleteProgram(R[k].p);
     if (R.state) for (const s of R.state) { gl.deleteBuffer(s.buffer); gl.deleteVertexArray(s.vao); }
     if (R.motifs) gl.deleteTexture(R.motifs);
     if (R.noise) gl.deleteTexture(R.noise);
@@ -507,13 +615,24 @@ export function createHome3D(canvas, opts = {}) {
     // 长按只移动相机，作品依然沿用轮播里的同一组粒子。
     const inspect = st.inspect * worksW;
     const layer = st.morph < 0.5 ? st.motifA : st.motifB;
+    const [cardWidth, cardTop] = st.sections.workCard;
+    const side = smooth(0.86, 1.22, aspect) * (1 - smooth(0.35, 0.47, cardWidth));
+    let solarPlane;
+    if (st.motifA === LAYER.SOLAR || st.motifB === LAYER.SOLAR) {
+      const roll = (1 - smooth(.52, 1.05, aspect)) * inspect;
+      const tilt = lerp(lerp(.83, .54, side), .57 - .14 * roll, inspect);
+      solarPlane = mul3(rotZ(-.18 - 1.03 * roll), rotX(tilt));
+    }
     if (inspect > 0) {
       // 转到侧面时后撤，避免近侧的旗边和分格被镜头裁掉。
       const distance = len(sub(pos, look)) * (1 + Math.hypot(st.yaw * 0.38, st.pitch * 0.49));
       if (layer === LAYER.COMIC) look[2] -= inspect * 0.55;
       const yaw = st.yaw + 0.065 * Math.sin(t * 0.65);
-      const xz = distance * Math.cos(st.pitch);
-      const eye = add(look, [xz * Math.sin(yaw), distance * Math.sin(st.pitch), xz * Math.cos(yaw)]);
+      const horizontal = Math.cos(st.pitch);
+      const direction = layer === LAYER.SOLAR
+        ? solarView(solarPlane, yaw * 1.35, st.pitch)
+        : [horizontal * Math.sin(yaw), Math.sin(st.pitch), horizontal * Math.cos(yaw)];
+      const eye = add(look, scl(direction, distance));
       pos = add(pos, scl(sub(eye, pos), inspect));
     }
     let f = norm(sub(look, pos));
@@ -565,28 +684,40 @@ export function createHome3D(canvas, opts = {}) {
     const restingY = lerp(aspect < 0.85 ? 1.06 : 0.84, 0.82 + 0.94 * portraitLift, flag);
     const motifY = lerp(restingY * smooth(0.57, 1.0, u), 0.22, inspect);
 
+    // 日心随卡片净空在上方与右侧之间移动。长按时移到画面中央，竖屏沿对角线展开。
+    const solarMix = lerp(Number(st.motifA === LAYER.SOLAR), Number(st.motifB === LAYER.SOLAR), phase);
+    const solarWeight = smooth(0.27, 0.97, solarMix) * worksW * (1 - smooth(0, 0.64, starW));
+    let solar;
+    if (solarPlane) {
+      const sx = 0.5 + (0.54 * cardWidth + 0.061) * side;
+      const sy = lerp(clamp(cardTop - .101, .19, .25), .354, smooth(.76, 1, side));
+      const framing = add(scl(r, (2 * sx - 1) * hw), scl(up, (1 - 2 * sy) * hh));
+      const displayScale = Math.min(hw * lerp(0.43, 0.362, side), hh * lerp(0.35, 0.675, side));
+      const fit = fitOrbits(solarPlane, r, up, f, lookDist, tanY, aspect);
+      const anchor = add([0, .18, 0], add(scl(framing, 1 - inspect), scl(fit.shift, inspect)));
+      solar = [...anchor, lerp(displayScale, fit.scale, inspect)];
+    }
+
     const sc = xform(vp, sunPos);
     let sunScr = [0.5, 0.5, 0];
     if (sc[3] > 0.1) {
       sunScr = [sc[0] / sc[3] * 0.5 + 0.5, sc[1] / sc[3] * 0.5 + 0.5, sunR * st.ignite * proj[5] / sc[3] * 0.5];
     }
 
-    // 海面、行星和星环共用相机平面上的锚点。横屏的署名在左侧，竖屏留出标题高度。
+    // 海面、银河和星尘共用相机平面上的锚点。横屏的署名在左侧，竖屏留出标题高度。
     const portrait = 1 - smooth(0.76, 1.55, aspect);
     const ceiling = lerp(0.78, 1 - st.sections.textBottom - 0.035, portrait);
     const seaY = clamp(lerp(0.285, 0.33, portrait), 0.22, Math.max(0.22, ceiling - 0.23));
     const sky = ceiling - seaY;
-    const altitude = sky * 0.54;
-    const radius = Math.max(0.061, Math.min(0.168, aspect * 0.208, sky * 0.39));
-    const sunX = lerp(0.54, 0.5, portrait) + pp[0] * 0.012 * st.pointerAct;
+    const radius = Math.min(0.85, aspect * 0.449, sky * 1.80);
+    const upright = clamp((sky * 0.5 / radius - 0.292) / 0.62, 0, 1);
+    const altitude = sky * 0.537;
+    const sunX = lerp(0.54, 0.5, portrait);
     const dusk = [sunX, seaY, radius, altitude];
     const depth = 7.2, span = 2 * depth * tanY;
     const center = add(add(pos, scl(f, depth)), add(scl(r, (sunX - .5) * span * aspect), scl(up, (seaY + altitude - .5) * span)));
-    const orbit = [...center, span * Math.min(0.36, aspect * 0.194, sky * 0.75)];
-    const orbitTilt = [
-      lerp(0.205, 0.34, portrait) + 0.024 * st.pointerAct * pp[1],
-      0.19 + 0.027 * st.pointerAct * pp[0] + 0.012 * Math.sin(t * 0.16),
-    ];
+    const orbit = [...center, span * radius];
+    const orbitTilt = [upright, 0.005 * Math.sin(t * 0.087), exposure.turn, exposure.span];
     focusDist = lerp(focusDist, depth, horizon);
 
     const ndcRay = norm(add(f, add(scl(r, pp[0] * tanY * aspect), scl(up, pp[1] * tanY))));
@@ -595,7 +726,7 @@ export function createHome3D(canvas, opts = {}) {
     return {
       u, pos, look, f, r, up, fovy, aspect, proj, view, vp, tanY, focusDist,
       sunPos, sunR, horizon, dusk, orbit, orbitTilt, worksW, starW, textCenter, textRight: r, textUp: up, textScale,
-      motifScale, motifY, sunScr, gp,
+      motifScale, motifY, sunScr, gp, solar, solarWeight, solarPlane,
       ambientScale: Math.max(0.55, Math.min(1.25, aspect / 1.6)),
       aperture: lerp(0.013, 0.0085, smooth(0.6, 1.0, u)) * (1 - 0.6 * horizon) * (1 - 0.45 * textFocusW),
     };
@@ -626,6 +757,7 @@ export function createHome3D(canvas, opts = {}) {
       const targetAct = st.dragging || idle < 1.8 ? 1 : 0;
       st.pull += (Number(st.dragging) - st.pull) * (1 - Math.exp(-dt * 8));
       st.pointerAct += (targetAct - st.pointerAct) * (1 - Math.exp(-dt * (targetAct ? 8.0 : 2.6)));
+      exposure.update(dt, now);
       st.flare *= Math.exp(-dt * 2.2);
       st.caKick *= Math.exp(-dt * 3.0);
       st.introT = (now - st.introStart) / 1000;
@@ -648,10 +780,11 @@ export function createHome3D(canvas, opts = {}) {
     }
     const left = Math.floor(st.workPosition);
     const right = Math.ceil(st.workPosition);
-    st.motifA = layers[left] ?? LAYER.RING;
-    st.motifB = layers[right] ?? LAYER.RING;
+    st.motifA = layers[left] ?? LAYER.SOLAR;
+    st.motifB = layers[right] ?? LAYER.SOLAR;
     st.morph = left === right ? 1 : st.workPosition - left;
     st.morphPrev = left === right ? 1 : clamp(previous - left, 0, 1);
+    if (!reduced && (st.motifA === LAYER.SOLAR || st.motifB === LAYER.SOLAR)) st.solarTime += dt;
     // 用户一旦开始滚出 Hero，赤日立即完全显现，不阻塞后续叙事
     const scrollIgnite = smooth(0.05, 0.25, scrollToU(st.scroll));
     st.ignite = reduced ? 1 : lerp(0.82, 1, Math.max(smooth(IGNITION_START, IGNITION_END, st.introT), scrollIgnite));
@@ -672,7 +805,7 @@ export function createHome3D(canvas, opts = {}) {
     gl.uniform1f(u.uWorksW, F.worksW);
     gl.uniform1f(u.uStarW, F.starW);
     gl.uniform4fv(u.uOrbit, F.orbit);
-    gl.uniform2fv(u.uOrbitTilt, F.orbitTilt);
+    gl.uniform4fv(u.uOrbitTilt, F.orbitTilt);
     gl.uniform1f(u.uInspect, st.inspect);
     gl.uniform1f(u.uMorph, st.morph);
     if (u.uMorph0 != null) gl.uniform1f(u.uMorph0, st.morphPrev);
@@ -683,6 +816,12 @@ export function createHome3D(canvas, opts = {}) {
     gl.uniform1i(u.uMotifs, 2);
     gl.uniform3fv(u.uMotifCenter, [0, F.motifY, 0]);
     gl.uniform1f(u.uMotifScale, F.motifScale);
+    if (F.solar) {
+      gl.uniform4fv(u.uSolar, F.solar);
+      gl.uniformMatrix3fv(u.uSolarPlane, false, F.solarPlane);
+      gl.uniform1f(u.uSolarEpoch, st.time - st.solarTime);
+    }
+    gl.uniform1f(u.uSolarWeight, F.solarWeight);
     gl.uniform3fv(u.uTextCenter, F.textCenter);
     gl.uniform3fv(u.uTextRight, F.textRight);
     gl.uniform3fv(u.uTextUp, F.textUp);
@@ -703,14 +842,21 @@ export function createHome3D(canvas, opts = {}) {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, R.noise);
 
-    const grav = st.pointerAct > 0.01 && !st.inspectAim && !reduced
-      ? [...F.gp, (1.85 + 5.4 * st.pull) * st.pointerAct] : [0, 0, 0, 0];
+    const grav = F.horizon < 1 && st.pointerAct > 0.01 && !st.inspectAim && !reduced
+      ? [...F.gp, (1.85 + 5.4 * st.pull) * st.pointerAct * (1 - F.horizon)] : [0, 0, 0, 0];
 
     // 1) GPU 粒子流体/引力模拟
     if (!R.direct && !infall) {
       const src = R.state[st.ping], dst = R.state[1 - st.ping];
       gl.bindVertexArray(src.vao);
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, dst.buffer);
+      const leavingSea = F.u < 1.84 || (F.starW < 0.999 && st.motifB !== LAYER.SOLAR);
+      if (R.journey && (leavingSea || gl.getProgramParameter(R.journey.p, R.finale.COMPLETION_STATUS_KHR))) {
+        R.journey.u = uniforms(gl, R.journey);
+        gl.deleteProgram(R.sim.p);
+        R.sim = R.journey;
+        R.journey = null;
+      }
       const P = R.sim; gl.useProgram(P.p);
       setTargetUniforms(P, F);
       gl.uniform1i(P.u.uNoise, 3);
@@ -725,7 +871,7 @@ export function createHome3D(canvas, opts = {}) {
       // 屏幕上的拖动向量投到相机平面，力随纵深和距离衰减。
       const dx = (st.pointerT[0] - st.pointer[0]) * F.aspect;
       const dy = st.pointerT[1] - st.pointer[1];
-      gl.uniform3fv(P.u.uDrift, scl(add(scl(F.r, dx), scl(F.up, dy)), st.pull * 42));
+      gl.uniform3fv(P.u.uDrift, scl(add(scl(F.r, dx), scl(F.up, dy)), st.pull * 42 * (1 - F.horizon)));
       const pu = new Float32Array(16);
       for (let i = 0; i < 4; i++) {
         const q = st.pulses[i];
@@ -763,7 +909,9 @@ export function createHome3D(canvas, opts = {}) {
     const sunVis = st.ignite;
     {
       const P = R.bg; gl.useProgram(P.p);
-      gl.uniform2fv(P.u.uOrbitTilt, F.orbitTilt);
+      gl.uniform4fv(P.u.uOrbitTilt, F.orbitTilt);
+      gl.uniform2f(P.u.uMirror, exposure.mirror, exposure.reflectedSpan);
+      gl.uniform3fv(P.u.uEcho, exposure.echo);
       gl.uniform1i(P.u.uNoise, 3);
       gl.uniform3fv(P.u.uCamPos, F.pos); gl.uniform3fv(P.u.uCamR, F.r); gl.uniform3fv(P.u.uCamU, F.up); gl.uniform3fv(P.u.uCamF, F.f);
       gl.uniform2f(P.u.uTanHalf, F.tanY * F.aspect, F.tanY);
@@ -809,7 +957,7 @@ export function createHome3D(canvas, opts = {}) {
       gl.uniform1f(P.u.uProjY, F.proj[5]);
       gl.uniform1f(P.u.uAspect, F.aspect);
       gl.uniform3fv(P.u.uSunScr, F.sunScr);
-      gl.uniform1f(P.u.uSize, 0.0138);
+      gl.uniform1f(P.u.uSize, 0.0138 * (1 - 0.125 * F.horizon));
       gl.uniform1f(P.u.uFocus, F.focusDist);
       gl.uniform1f(P.u.uAperture, F.aperture);
       const countGain = Math.pow(MAX_N / n, 0.78);
@@ -825,7 +973,32 @@ export function createHome3D(canvas, opts = {}) {
       gl.drawArrays(gl.POINTS, 0, n);
       gl.bindVertexArray(R.vao);
     }
+    // 单次实例化绘制太阳与八颗行星，日冕和土星环共用场景深度。
+    if (F.solarWeight > 0) {
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      const P = R.solar;
+      P.u ??= uniforms(gl, P);
+      gl.useProgram(P.p);
+      gl.uniformMatrix4fv(P.u.uVP, false, F.vp);
+      gl.uniformMatrix3fv(P.u.uSolarPlane, false, F.solarPlane);
+      gl.uniform4fv(P.u.uSolar, F.solar);
+      gl.uniform1f(P.u.uVisibility, F.solarWeight);
+      gl.uniform3fv(P.u.uPlanets, planetData);
+      gl.uniform1i(P.u.uNoise, 3);
+      gl.uniform1f(P.u.uTheme, light);
+      gl.uniform1f(P.u.uTime, st.solarTime);
+      gl.uniform3fv(P.u.uCamR, F.r);
+      gl.uniform3fv(P.u.uCamU, F.up);
+      gl.uniform3fv(P.u.uCamPos, F.pos);
+      gl.uniform1f(P.u.uFocus, F.focusDist);
+      gl.uniform1f(P.u.uAspect, F.aspect);
+      gl.uniform3fv(P.u.uInfall, infall || [0, 0, 0]);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, PLANETS.length + 1);
+    }
+
     gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
 
     // 3) 4 级 Dual-Kawase / 13-tap 电影感 Bloom（纯亮色稳态跳过全部 Bloom pass）
     const useBloom = light < 0.98 && light <= 0.999 && R.mips.length > 0;
@@ -868,7 +1041,7 @@ export function createHome3D(canvas, opts = {}) {
       gl.uniform2f(P.u.uRes, canvas.width, canvas.height);
       gl.uniform3fv(P.u.uSunScr, F.sunScr);
       gl.uniform1f(P.u.uLens, 0.15 * (1 - 0.75 * light) * (1 - F.horizon));
-      gl.uniform1f(P.u.uCA, (0.003 + st.caKick * 0.012) * (1 - 0.65 * light));
+      gl.uniform1f(P.u.uCA, (0.003 + st.caKick * 0.012) * (1 - 0.65 * light) * (1 - .82 * F.horizon));
       gl.uniform1f(P.u.uBloomI, 0.58);
       gl.uniform1f(P.u.uGrain, reduced ? 0.025 : 0.034);
       gl.uniform1f(P.u.uVig, 0.82);
@@ -1000,6 +1173,10 @@ export function createHome3D(canvas, opts = {}) {
   // ---------------- 对外接口 ----------------
   function setScroll(p) {
     st.scrollTarget = clamp(+p || 0, 0, 1);
+    if (scrollToU(st.scrollTarget) < 2.22) {
+      if (exposure.held) st.dragging = false;
+      exposure.clear();
+    }
     if (!st.ready) st.scroll = st.scrollTarget;
     wake60(1200);
     requestRender();
@@ -1007,6 +1184,7 @@ export function createHome3D(canvas, opts = {}) {
   function setSections(map) {
     if (!map) return;
     const s = st.sections;
+    if (map.workCard) s.workCard = map.workCard;
     if (Number.isFinite(map.textBottom)) s.textBottom = map.textBottom;
     for (const k of ['hero', 'works', 'about']) {
       const v = map[k];
@@ -1026,13 +1204,19 @@ export function createHome3D(canvas, opts = {}) {
   }
   function holdGravity(x, y) {
     if (reduced || !R) return;
+    if (exposure.held || (!st.dragging && scrollToU(st.scrollTarget) >= 2.27)) {
+      exposure.drag(x, y, viewport?.width ?? canvas.clientWidth, viewport?.height ?? canvas.clientHeight, coarse);
+    }
     st.dragging = true;
     setPointer(x, y);
   }
   function releaseGravity(cancelled = false) {
     if (!st.dragging) return;
     st.dragging = false;
-    if (!cancelled) pulse(...st.pointerT);
+    if (exposure.held) {
+      exposure.finish(cancelled);
+      wake60(2100);
+    } else if (!cancelled) pulse(...st.pointerT);
   }
   function pulse(nx, ny) {
     if (reduced || !R) return;
@@ -1065,7 +1249,7 @@ export function createHome3D(canvas, opts = {}) {
     wake60(1000);
     requestRender();
   }
-  // 只改变投影，不写回模拟缓冲。Esc 可立即恢复点击时的星环。
+  // 只改变投影，不写回模拟缓冲。Esc 可立即恢复点击时的太阳系。
   function drawInfall(x, y, t) {
     if (!st.ready || st.failed || st.destroyed || !R?.scene || gl.isContextLost()) return;
     render(0, [2 * x - 1, 1 - 2 * y, t]);

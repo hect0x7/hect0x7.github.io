@@ -5,16 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>收藏图片 · 看本</title>
+  <link rel="stylesheet" href="../../portfolio.css?v=2">
+  <script src="../../portfolio.js?v=2"></script>
   <script>(function(){try{var t=localStorage.getItem('jmv-theme');if(t!=='dark'&&t!=='light'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
   <link rel="icon" type="image/png" href="static/icons/icon-192.png">
-  <link rel="stylesheet" href="static/css/app.css?v=0.3.14">
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.14.2">
   <link rel="stylesheet" href="static/css/favorites.css?v=0.3.14">
   <link rel="stylesheet" href="static/css/favorites-export.css?v=0.3.14">
   <script src="static/js/vfs-seed.js?v=0.3.14"></script>
-  <script src="static/js/mock-backend.js?v=0.3.14"></script>
-  <script defer src="static/js/page-bootstrap.js?v=0.3.14"></script>
-  <script defer src="static/js/app.js?v=0.3.14"></script>
-  <script defer src="static/js/app-shell.js?v=0.3.14"></script>
+  <script src="static/js/mock-backend.js?v=0.3.14.2"></script>
+  <script defer src="static/js/page-bootstrap.js?v=0.3.14.2"></script>
+  <script defer src="static/js/app.js?v=0.3.14.2"></script>
+  <script defer src="static/js/app-shell.js?v=0.3.14.2"></script>
   <script defer src="static/js/favorites-export.js?v=0.3.14"></script>
   <script defer src="static/js/favorites-page.js?v=0.3.14"></script>
 </head>
@@ -36,13 +38,13 @@
       </header>
       <nav class="favorites-features" aria-label="使用收藏图片">
         <a href="./radio.html" id="openRadio" class="favorite-feature">
-          <span class="favorite-feature-mark" data-favorite-icon="radio" aria-hidden="true"></span>
-          <span><strong>名场面电台</strong><small>随机重温收藏，左右翻看前后页</small></span>
+          <span class="favorite-feature-mark" data-favorite-icon="shuffle" aria-hidden="true"></span>
+          <span><strong>随机浏览</strong><small>上下换收藏，左右翻原书</small></span>
           <span data-favorite-icon="chevronRight" aria-hidden="true"></span>
         </a>
         <a href="./cuts.html" id="openCuts" class="favorite-feature">
           <span class="favorite-feature-mark" data-favorite-icon="clapper" aria-hidden="true"></span>
-          <span><strong>导演剪辑版</strong><small>跨本选片段，编成一本或导出 CBZ</small></span>
+          <span><strong>导演剪辑版</strong><small>从不同漫画里挑几页，合成一本选集</small></span>
           <span data-favorite-icon="chevronRight" aria-hidden="true"></span>
         </a>
       </nav>

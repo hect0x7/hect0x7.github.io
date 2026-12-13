@@ -1,20 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#faf8f3">
+  <meta name="theme-color" content="#110c0a">
   <title>hect0x7 · 作品集</title>
   <meta name="description" content="hect0x7 的个人作品集 —— 我 Vibe 了一些小作品。">
+  <link rel="stylesheet" href="portfolio.css?v=2">
+  <script src="portfolio.js?v=2" data-preferences="language theme" data-portfolio-icon></script>
   <script>
     // 首帧前确定主题与版式，避免闪烁与布局跳变。
     (function () {
-      var d = document.documentElement, t;
-      try { t = localStorage.getItem("theme"); } catch (e) {}
-      if (t !== "dark" && t !== "light") t = "auto";
-      d.setAttribute("data-theme", t);
+      var d = document.documentElement;
       // 返回含 #works 的历史项时，让浏览器先复原滚动位置，避免平滑锚点滚动抢走镜头。
       var nav = performance.getEntriesByType("navigation")[0];
       if (nav && nav.type === "back_forward") d.classList.add("restoring-orbit");
@@ -32,9 +31,8 @@
       if (rm || noGL) d.classList.add("layout-static");
     })();
   </script>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%3E%3Cstyle%3E:root%7B--sky:%23171216;--rim:%23ffe3bb;--sun:%23ff8068%7D%3C/style%3E%3Crect%20width=%2232%22%20height=%2232%22%20rx=%228%22%20fill=%22var(--sky)%22/%3E%3Cg%20transform=%22rotate(-26%2016%2016)%22%3E%3Cellipse%20cx=%2216%22%20cy=%2216%22%20rx=%2214%22%20ry=%224.7%22%20fill=%22none%22%20stroke=%22var(--rim)%22%20stroke-width=%222.3%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%228.7%22%20fill=%22var(--sun)%22/%3E%3Cpath%20d=%22M2%2016a14%204.7%200%200%200%2028%200%22%20fill=%22none%22%20stroke=%22var(--sky)%22%20stroke-width=%224.5%22/%3E%3Cpath%20d=%22M2%2016a14%204.7%200%200%200%2028%200%22%20fill=%22none%22%20stroke=%22var(--rim)%22%20stroke-width=%222.3%22/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=34">
-  <link rel="modulepreload" href="home3d/mount.js?v=1">
+  <link rel="stylesheet" href="styles.css?v=40">
+  <link rel="modulepreload" href="home3d/mount.js?v=3">
 </head>
 <body>
   <a class="skip-link" href="#works" data-i18n="skip">跳到作品</a>
@@ -57,7 +55,7 @@
   </div>
 
   <header class="site-header">
-    <a class="brand" href="#top"><i class="brand-sun" aria-hidden="true"></i>hect0x7</a>
+    <a class="brand" href="#top" data-portfolio-brand>hect0x7</a>
     <!-- 自动播放顶栏微缩胶囊（仅启动后融入顶栏原生 Flex 流，零画布遮挡） -->
     <div class="autoplay-dock" id="autoplayDock" data-state="idle" aria-hidden="true">
       <button class="autoplay-toggle" id="autoplayToggle" type="button" aria-pressed="false" aria-label="自动播放">
@@ -78,18 +76,7 @@
       <a href="#about" data-i18n="navAbout">关于</a>
       <a class="nav-gh" href="https://github.com/hect0x7" target="_blank" rel="noopener">GitHub</a>
     </nav>
-    <div class="header-actions">
-      <div class="languages" role="group" aria-label="Language">
-        <button type="button" data-lang="zh" class="active" aria-pressed="true">中</button>
-        <button type="button" data-lang="ja" aria-pressed="false">日</button>
-        <button type="button" data-lang="en" aria-pressed="false">EN</button>
-      </div>
-      <div class="theme-options" role="group" aria-label="外观" data-i18n-label="themeLabel">
-        <button type="button" data-theme-choice="auto" aria-pressed="true" data-i18n="themeAuto">自动</button>
-        <button type="button" data-theme-choice="dark" aria-pressed="false" data-i18n="themeDark">夜间</button>
-        <button type="button" data-theme-choice="light" aria-pressed="false" data-i18n="themeLight">浅色</button>
-      </div>
-    </div>
+    <div class="header-actions portfolio-controls"></div>
     <div class="scene-status" id="sceneStatus" role="status" aria-atomic="true">
       <i class="scene-orbit" aria-hidden="true"></i>
       <span data-i18n="sceneLoading">正在加载星系</span>
@@ -115,7 +102,7 @@
                 <span data-i18n="autoplayStart">自动播放</span>
               </button>
               <button class="guide-toggle" type="button" aria-haspopup="dialog" aria-controls="guide" aria-keyshortcuts="?" data-i18n-label="guideTitle">
-                <span aria-hidden="true">?</span><span data-i18n="guideTitle">操作提示</span>
+                <span aria-hidden="true">?</span><span data-i18n="guideTitle">操作指南</span>
               </button>
             </div>
           </div>
@@ -152,7 +139,7 @@
           <h2 id="worksTitle" data-i18n="worksTitle">作品</h2>
           <p class="works-hint" data-i18n="worksHint">滚动或用方向键切换</p>
           <button class="guide-toggle" type="button" aria-haspopup="dialog" aria-controls="guide" aria-keyshortcuts="?" data-i18n-label="guideTitle">
-            <span aria-hidden="true">?</span><span data-i18n="guideTitle">操作提示</span>
+            <span aria-hidden="true">?</span><span data-i18n="guideTitle">操作指南</span>
           </button>
         </div>
         <div class="orbit" id="orbit">
@@ -173,7 +160,12 @@
     <section class="about" id="about" aria-labelledby="aboutTitle">
       <div class="about-inner">
         <div class="about-head">
-          <span class="section-index">02 <i></i> <span data-i18n="aboutTitle">关于</span></span>
+          <div class="about-label">
+            <span class="section-index">02 <i></i> <span data-i18n="aboutTitle">关于</span></span>
+            <button type="button" class="guide-toggle" aria-haspopup="dialog" aria-controls="guide" aria-keyshortcuts="?" data-i18n-label="guideTitle" aria-label="操作指南">
+              <span aria-hidden="true">?</span>
+            </button>
+          </div>
           <h2 id="aboutTitle">hect0x7<span aria-hidden="true">.</span></h2>
         </div>
       </div>
@@ -192,44 +184,16 @@
   <dialog class="guide" id="guide" aria-labelledby="guideTitle">
     <div class="guide-inner">
       <header>
-        <h2 id="guideTitle" data-i18n="guideTitle">操作提示</h2>
-        <button type="button" data-i18n-label="guideClose" aria-label="关闭操作提示">×</button>
+        <h2 id="guideTitle" data-i18n="guideTitle">操作指南</h2>
+        <button type="button" class="guide-close" data-i18n-label="guideClose" aria-label="关闭操作指南">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 5.5 18.5 18.5m0-13-13 13"/></svg>
+        </button>
       </header>
-      <ul>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17c4 0 6-2 7-6s4-6 8-6m-3-3 3 3-3 3M17 13v7m-3.5-3.5h7M4 4v4M2 6h4"/></svg>
-          <span data-i18n-html="guideDust"><strong>拖动</strong>首屏星尘或页尾星环</span>
-        </li>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h7m5 0 6-6m-5 0h5v5"/></svg>
-          <span class="with-preview" data-i18n-html="guideIndex"><strong>悬停</strong>目录预览，<strong>点击</strong>跳转</span>
-          <span class="without-preview" data-i18n-html="guideJump"><strong>点击目录</strong>跳到对应卡片</span>
-        </li>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="1.5"/><path d="M3 7v10m18-10v10"/></svg>
-          <span data-i18n-html="guideSwitch"><strong>滚动</strong>或<strong>点击编号</strong>切换作品</span>
-          <span class="guide-keys"><kbd>←</kbd><kbd>→</kbd></span>
-        </li>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 8-7 2-2 7zM14 14l6 6"/></svg>
-          <span data-i18n-html="guideOpen"><strong>点击卡片</strong>进入作品</span>
-          <span class="guide-keys"><kbd>Enter</kbd></span>
-        </li>
-        <li>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><ellipse cy="12" cx="12" rx="11" ry="5" transform="rotate(-30 12 12)"/></svg>
-          <span data-i18n-html="guideHold"><strong>长按卡片</strong>预览，<strong>拖动</strong>旋转</span>
-          <span class="guide-keys"><kbd>Space</kbd></span>
-        </li>
-        <li class="guide-keys">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h12a5 5 0 0 1 0 10h-3"/></svg>
-          <span data-i18n-html="guideCancel"><strong>取消</strong>跳转</span>
-          <kbd>Esc</kbd>
-        </li>
-      </ul>
+      <div class="guide-body"></div>
     </div>
   </dialog>
 
-  <script data-home src="works.js?v=28"></script>
-  <script data-home type="module" src="home.js?v=28"></script>
+  <script data-home src="works.js?v=34"></script>
+  <script data-home type="module" src="home.js?v=34"></script>
 </body>
 </html>

@@ -1,0 +1,154 @@
+/* 共用的星蚀标志、作品集返回入口和偏好菜单。配色随作品的导航栏变化。 */
+.portfolio-mark {
+  width: max(21px, 1.55rem);
+  flex: none;
+  height: auto;
+  stroke: none;
+  --space: #100e18;
+  --coral: #ff624b;
+  --gold: #ffce89;
+  --star: #fff2d7;
+}
+[data-portfolio-home] {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: .38rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+[data-portfolio-home] .portfolio-mark { width: 22px; }
+.portfolio-pill[data-portfolio-home] .portfolio-mark { width: 18px; height: 18px; }
+.portfolio-controls, .portfolio-controls * { box-sizing: border-box; }
+.portfolio-controls :is(summary, button):focus-visible, [data-portfolio-home]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.portfolio-controls {
+  --tool-font: var(--sans, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif);
+  --tool-text: var(--ink-soft, light-dark(#463630, #f0e6d7));
+  --tool-accent: var(--red, light-dark(#a3222e, #ff9880));
+  --tool-line: var(--line, color-mix(in srgb, currentColor 22%, transparent));
+  --tool-paper: var(--card-solid, light-dark(#fffaf4, #241c1b));
+  --tool-hover: var(--red-soft, color-mix(in srgb, var(--tool-accent) 11%, transparent));
+  --tool-shadow: var(--shadow, 0 12px 32px color-mix(in srgb, #180f10 15%, transparent));
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--tool-text);
+  border: 1px solid var(--tool-line);
+  border-radius: 999px;
+}
+.portfolio-controls:has(.theme-options)::before {
+  content: "";
+  width: 1px;
+  height: 1rem;
+  background: var(--tool-line);
+  order: 1;
+}
+.portfolio-controls .theme-options { order: 2; }
+.portfolio-controls details { position: relative; margin: 0; padding: 0; border: 0; }
+.portfolio-controls summary, .pref-list button {
+  display: flex;
+  align-items: center;
+  gap: .42rem;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: 500 max(.85rem, 13px)/1.2 var(--tool-font);
+  cursor: pointer;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+.portfolio-controls summary {
+  min-height: calc(var(--tool-height, max(36px, 2.25rem + 2px)) - 2px);
+  font-size: var(--tool-size, max(.85rem, 13px));
+  gap: .38em;
+  padding-inline: .82em .76em;
+  list-style: none;
+  justify-content: center;
+  border-radius: 999px;
+}
+.portfolio-controls summary::-webkit-details-marker { display: none; }
+.portfolio-controls summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin: 0 2px 3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.portfolio-controls [open] summary::after { transform: translateY(2px) rotate(225deg); }
+.portfolio-controls [open] summary, .portfolio-controls summary:hover { color: var(--tool-accent); }
+.portfolio-controls svg {
+  width: max(17px, 1.24rem);
+  height: auto;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.portfolio-controls summary svg { width: 1.34em; }
+#languageCode { min-width: 1.4em; text-align: center; }
+.theme-options summary { padding-inline: .7em .85em; }
+.theme-options summary svg { display: none; }
+:root[data-theme="auto"] .pref-auto,
+:root[data-theme="dark"] .pref-dark,
+:root[data-theme="light"] .pref-light { display: block; }
+.pref-list {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + .56rem);
+  right: -.12rem;
+  min-width: max(140px, 9rem);
+  padding: .32rem;
+  border: 1px solid var(--tool-line);
+  border-radius: 14px;
+  background: var(--tool-paper);
+  color: var(--tool-menu, var(--tool-text));
+  text-align: start;
+  box-shadow: var(--tool-shadow);
+}
+.pref-list button {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 .76rem;
+  gap: .63rem;
+  border-radius: 9px;
+}
+.pref-list button:hover, .pref-list button:focus-visible { background: var(--tool-hover); }
+.pref-list button[aria-pressed="true"] { color: var(--tool-accent); font-weight: 650; }
+.pref-list button[aria-pressed="true"]::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 0 1.7px 1.7px;
+  transform: translateY(-1px) rotate(-45deg);
+  margin-left: auto;
+}
+@media (max-width: 720px) {
+  .portfolio-controls summary {
+    min-width: 42px;
+    min-height: calc(var(--tool-height, 40px) - 2px);
+    padding-inline: .72em;
+    gap: .32em;
+  }
+  .portfolio-controls summary::after { display: none; }
+  .portfolio-controls summary svg { width: 17px; }
+  .portfolio-mark, [data-portfolio-home] .portfolio-mark { width: 19px; }
+  .pref-list button { min-height: 44px; }
+}
+@media (max-width: 320px) {
+  .languages summary svg { display: none; }
+}
+@media (max-width: 500px) {
+  [data-portfolio-home] .portfolio-name { display: none; }
+  [data-portfolio-home]:has(.portfolio-name) { min-height: 38px; }
+  [data-portfolio-home]:has(.portfolio-name) .portfolio-mark { width: 24px; }
+}

@@ -1,10 +1,12 @@
 // 作品清单 —— 加新作品只需在这里加一项。
-// title / desc / tags 支持三语言：{ zh, ja, en }
+// title / desc / tags 支持三语言，shortTitle 按需提供目录短名。
+// listedOn 为作品首次收录日期（YYYY-MM-DD）。
 // cover 是相对路径；每个作品的 index.html 放在 works/<slug>/ 下。
 const WORKS = [
   {
     slug: "sakura-momiji-flag",
-    year: "2026",
+    shortTitle: { ja: "花と葉の物語", en: "Blossoms & Leaves" },
+    listedOn: "2026-07-12",
     featured: true,
     cover: "works/sakura-momiji-flag/assets/hero-two-seasons.webp",
     title: {
@@ -25,7 +27,8 @@ const WORKS = [
   },
   {
     slug: "sakura-outfit-guide",
-    year: "2026",
+    shortTitle: { ja: "春桜の装い", en: "Spring Style" },
+    listedOn: "2026-09-19",
     cover: "works/sakura-outfit-guide/assets/hero_dual.webp",
     title: {
       zh: "春樱穿搭指南",
@@ -45,7 +48,8 @@ const WORKS = [
   },
   {
     slug: "momiji-style-guide",
-    year: "2026",
+    shortTitle: { en: "Autumn Style" },
+    listedOn: "2026-09-19",
     cover: "works/momiji-style-guide/assets/hero-v5.webp",
     title: {
       zh: "紅葉季の穿搭手帖",
@@ -65,7 +69,8 @@ const WORKS = [
   },
   {
     slug: "jm-view-server",
-    year: "2026",
+    shortTitle: { zh: "JM View Server", ja: "JM View Server", en: "JM View Server" },
+    listedOn: "2026-11-14",
     cover: "works/jm-view-server/cover.webp",
     title: {
       zh: "JM View Server 在线预览",
@@ -85,7 +90,8 @@ const WORKS = [
   },
   {
     slug: "cosmic-spacetime",
-    year: "2026",
+    shortTitle: { zh: "时空织物", ja: "時空の織物", en: "Spacetime" },
+    listedOn: "2026-11-25",
     cover: "works/cosmic-spacetime/cover.webp",
     title: {
       zh: "时空织物 · 从大爆炸到光锥",
@@ -110,13 +116,10 @@ const WORKS = [
 const I18N = {
   zh: {
     pageTitle: "hect0x7 · 作品集",
+    listedOn: "收录于",
     skip: "跳到作品",
     navWorks: "作品",
     navAbout: "关于",
-    themeLabel: "外观",
-    themeAuto: "自动",
-    themeDark: "夜间",
-    themeLight: "浅色",
     eyebrow: "PORTFOLIO / 作品集",
     sunLabel: "赤日奇点",
     heroTitle: "我 Vibe 了<br>一些<em>小作品</em>。",
@@ -138,17 +141,44 @@ const I18N = {
     heroIndexTitle: "精选目录 · INDEX",
     worksTitle: "作品",
     worksHint: "滚动或用方向键切换",
-    holdHint: "长按看粒子",
-    holdKey: "按住空格",
-    guideTitle: "操作提示",
-    guideClose: "关闭操作提示",
-    guideDust: "<strong>拖动</strong>首屏星尘或页尾星环",
-    guideIndex: "<strong>悬停</strong>目录预览，<strong>点击</strong>跳转",
-    guideJump: "<strong>点击目录</strong>跳到对应卡片",
-    guideSwitch: "<strong>滚动</strong>或<strong>点击编号</strong>切换作品",
-    guideHold: "<strong>长按卡片</strong>预览，<strong>拖动</strong>旋转",
-    guideOpen: "<strong>点击卡片</strong>进入作品",
-    guideCancel: "<strong>取消</strong>跳转",
+    guideTitle: "操作指南",
+    guideClose: "关闭操作指南",
+    guide: {
+      sections: ["首屏", "作品", "关于"],
+      topic: "所在区域",
+      dismiss: "取消进入作品",
+      when: "先用 Tab 选中卡片",
+      focus: "选中卡片",
+      space: "空格",
+      pause: "暂停演示",
+      resume: "继续演示",
+      hover: ["悬停目录", "预览作品封面"],
+      jump: ["点击目录", "定位作品卡片"],
+      cover: ["点击封面", "直接进入作品"],
+      dust: ["拖动背景", "牵引星尘"],
+      play: ["点击播放", "自动浏览作品"],
+      open: ["点击卡片", "进入作品"],
+      hold: ["长按卡片", "查看完整场景"],
+      spin: ["长按后拖动", "旋转视角，松开返回"],
+      move: ["滚动", "切换作品"],
+      number: ["点击编号", "跳到指定作品"],
+      sky: ["点击星空", "点亮星星和倒影"],
+      water: ["点击海面", "荡起波纹，点亮星空"],
+      shutter: ["长按夜空", "拍出星轨"],
+      arc: ["左右拖动", "改变星轨方向和长度"],
+      touch: {
+        jump: ["轻点目录", "定位作品卡片"],
+        cover: ["轻点封面", "直接进入作品"],
+        dust: ["横拖背景", "牵引星尘"],
+        play: ["轻点播放", "自动浏览作品"],
+        open: ["轻点卡片", "进入作品"],
+        spin: ["长按后横拖", "旋转视角，松开返回"],
+        move: ["上下滑动", "切换作品"],
+        number: ["轻点编号", "跳到指定作品"],
+        sky: ["轻点星空", "点亮星星和倒影"],
+        water: ["轻点海面", "荡起波纹，点亮星空"],
+      },
+    },
     inspectHint: "拖动旋转 · 松开返回",
     railLabel: "作品导航",
     enterWork: "进入作品",
@@ -161,13 +191,10 @@ const I18N = {
   },
   ja: {
     pageTitle: "hect0x7 · 作品集",
+    listedOn: "掲載日",
     skip: "作品へスキップ",
     navWorks: "作品",
     navAbout: "について",
-    themeLabel: "外観",
-    themeAuto: "自動",
-    themeDark: "夜",
-    themeLight: "昼",
     eyebrow: "PORTFOLIO / 作品集",
     sunLabel: "赤日特異点",
     heroTitle: "Vibeして、<br><em>小さな作品</em>を<br>いくつか作っています。",
@@ -189,17 +216,44 @@ const I18N = {
     heroIndexTitle: "収録一覧 · INDEX",
     worksTitle: "作品",
     worksHint: "スクロールか矢印キーで切り替え",
-    holdHint: "長押しで粒子表示",
-    holdKey: "Space 長押し",
     guideTitle: "操作ガイド",
     guideClose: "操作ガイドを閉じる",
-    guideDust: "星屑や惑星の輪を<strong>ドラッグ</strong>",
-    guideIndex: "目次に<strong>カーソルを合わせて</strong>プレビュー、<strong>クリック</strong>で移動",
-    guideJump: "目次を<strong>タップ</strong>してカードへ移動",
-    guideSwitch: "<strong>スクロール</strong>か<strong>番号</strong>で作品を切り替え",
-    guideHold: "カードを<strong>長押し</strong>、<strong>ドラッグ</strong>で回転",
-    guideOpen: "カードを<strong>選択</strong>して作品を開く",
-    guideCancel: "移動を<strong>キャンセル</strong>",
+    guide: {
+      sections: ["トップ", "作品", "概要"],
+      topic: "セクション",
+      dismiss: "入場をキャンセル",
+      when: "Tab でカードを選択",
+      focus: "カードを選択",
+      space: "Space",
+      pause: "デモを一時停止",
+      resume: "デモを再生",
+      hover: ["目次にホバー", "表紙をプレビュー"],
+      jump: ["目次をクリック", "作品カードへ移動"],
+      cover: ["表紙をクリック", "作品を開く"],
+      dust: ["背景をドラッグ", "星屑を集める"],
+      play: ["再生をクリック", "作品を順に見る"],
+      open: ["カードをクリック", "作品を開く"],
+      hold: ["カードを長押し", "全景を見る"],
+      spin: ["長押しでドラッグ", "視点を変える。離して戻る"],
+      move: ["スクロール", "作品を切り替える"],
+      number: ["番号をクリック", "指定の作品へ移動"],
+      sky: ["星空をクリック", "星と反射を灯す"],
+      water: ["海をクリック", "波紋と星の光を見る"],
+      shutter: ["星空を長押し", "星の軌跡を描く"],
+      arc: ["横にドラッグ", "軌跡の向きと長さを変える"],
+      touch: {
+        jump: ["目次をタップ", "作品カードへ移動"],
+        cover: ["表紙をタップ", "作品を開く"],
+        dust: ["背景を横になぞる", "星屑を集める"],
+        play: ["再生をタップ", "作品を順に見る"],
+        open: ["カードをタップ", "作品を開く"],
+        spin: ["長押しで横移動", "視点を変える。離して戻る"],
+        move: ["上下スワイプ", "作品を切り替える"],
+        number: ["番号をタップ", "指定の作品へ移動"],
+        sky: ["星空をタップ", "星と反射を灯す"],
+        water: ["海をタップ", "波紋と星の光を見る"],
+      },
+    },
     inspectHint: "ドラッグで回転 · 離すと戻る",
     railLabel: "作品ナビゲーション",
     enterWork: "作品を開く",
@@ -212,13 +266,10 @@ const I18N = {
   },
   en: {
     pageTitle: "hect0x7 · Portfolio",
+    listedOn: "Added on",
     skip: "Skip to works",
     navWorks: "Works",
     navAbout: "About",
-    themeLabel: "Appearance",
-    themeAuto: "Auto",
-    themeDark: "Dark",
-    themeLight: "Light",
     eyebrow: "PORTFOLIO",
     sunLabel: "Crimson Singularity",
     heroTitle: "I vibe-coded <br>a few <em>small works</em>.",
@@ -240,17 +291,44 @@ const I18N = {
     heroIndexTitle: "SELECTED INDEX",
     worksTitle: "Works",
     worksHint: "Scroll or use the arrow keys",
-    holdHint: "Hold to preview",
-    holdKey: "Hold Space",
     guideTitle: "Controls",
     guideClose: "Close controls",
-    guideDust: "<strong>Drag</strong> the stardust or the rings below",
-    guideIndex: "<strong>Hover</strong> over the index to preview. <strong>Click</strong> to jump.",
-    guideJump: "<strong>Tap</strong> an index entry to jump to its card",
-    guideSwitch: "<strong>Scroll</strong> or <strong>pick a number</strong> to switch works",
-    guideHold: "<strong>Hold a card</strong> to preview. <strong>Drag</strong> to rotate.",
-    guideOpen: "<strong>Select a card</strong> to open the work",
-    guideCancel: "<strong>Cancel</strong> navigation",
+    guide: {
+      sections: ["Intro", "Works", "About"],
+      topic: "Page section",
+      dismiss: "Cancel entry",
+      when: "Focus a card with Tab first",
+      focus: "Focus a card",
+      space: "Space",
+      pause: "Pause demo",
+      resume: "Play demo",
+      hover: ["Hover over a title", "Preview its cover"],
+      jump: ["Click a title", "Find its card"],
+      cover: ["Click the cover", "Open the work"],
+      dust: ["Drag the sky", "Gather stardust"],
+      play: ["Click autoplay", "Tour the works"],
+      open: ["Click a card", "Open the work"],
+      hold: ["Hold a card", "See the full scene"],
+      spin: ["Hold and drag", "Rotate. Release to return."],
+      move: ["Scroll", "Switch works"],
+      number: ["Click a number", "Jump to a work"],
+      sky: ["Click the sky", "Light a star and its reflection"],
+      water: ["Click the water", "Make ripples and light a star"],
+      shutter: ["Hold the sky", "Trace the stars"],
+      arc: ["Drag sideways", "Shape the trails"],
+      touch: {
+        jump: ["Tap a title", "Find its card"],
+        cover: ["Tap the cover", "Open the work"],
+        dust: ["Drag sideways", "Gather stardust"],
+        play: ["Tap autoplay", "Tour the works"],
+        open: ["Tap a card", "Open the work"],
+        spin: ["Hold and drag", "Rotate. Release to return."],
+        move: ["Swipe vertically", "Switch works"],
+        number: ["Tap a number", "Jump to a work"],
+        sky: ["Tap the sky", "Light a star and its reflection"],
+        water: ["Tap the water", "Make ripples and light a star"],
+      },
+    },
     inspectHint: "Drag to rotate · Release to return",
     railLabel: "Works navigation",
     enterWork: "Open work",
@@ -263,15 +341,17 @@ const I18N = {
   },
 };
 
-const HTML_LANG = { zh: "zh-CN", ja: "ja", en: "en" };
-
 const grid = document.getElementById("workGrid");
 const rail = document.getElementById("orbitRail");
-const systemTheme = matchMedia("(prefers-color-scheme: dark)");
-const themeOptions = document.querySelectorAll("[data-theme-choice]");
 
 function pad2(n) {
   return String(n).padStart(2, "0");
+}
+
+function workDateMarkup(date, lang, className) {
+  const label = `${I18N[lang].listedOn} ${date}`;
+  const shortDate = date.slice(5).replace("-", ".");
+  return `<time class="${className}" datetime="${date}" title="${label}" aria-label="${label}">${shortDate}</time>`;
 }
 
 function renderWorks(lang) {
@@ -291,20 +371,12 @@ function renderWorks(lang) {
               </span>` : ""}
           </div>
           <div class="work-meta">
-            <div class="work-line"><span class="work-no">${pad2(i + 1)}</span><span class="work-year">${w.year}</span></div>
+            <div class="work-line"><span class="work-no">${pad2(i + 1)}</span>${workDateMarkup(w.listedOn, lang, "work-date")}</div>
             <h3>${w.title[lang]}</h3>
             <p>${w.desc[lang]}</p>
             <div class="work-tags">${w.tags[lang].map((t) => `<span>${t}</span>`).join("")}</div>
             <span class="work-enter" aria-hidden="true">
               ${dict.enterWork}<i></i>
-              <span class="hold-hint">
-                <svg viewBox="0 0 20 20">
-                  <circle cx="10" cy="10" r="8" />
-                  <circle cx="10" cy="10" r="2" />
-                  <circle class="hold-progress" cx="10" cy="10" r="8" pathLength="1" />
-                </svg>
-                <span>${dict.holdHint}</span><span class="hold-key">${dict.holdKey}</span>
-              </span>
             </span>
           </div>
           <span class="card-gloss" aria-hidden="true"></span>
@@ -387,7 +459,6 @@ function splitTitle(el) {
 
 function applyLang(lang) {
   const dict = I18N[lang] || I18N.zh;
-  document.documentElement.lang = HTML_LANG[lang] || "zh-CN";
   if (dict.pageTitle) document.title = dict.pageTitle;
 
   document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -403,56 +474,15 @@ function applyLang(lang) {
   });
   document.querySelectorAll("[data-split]").forEach(splitTitle);
 
-  document.querySelectorAll(".languages button").forEach((btn) => {
-    const on = btn.dataset.lang === lang;
-    btn.classList.toggle("active", on);
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-  });
-
   renderWorks(I18N[lang] ? lang : "zh");
-  try { localStorage.setItem("lang", lang); } catch (e) {}
   document.dispatchEvent(new CustomEvent("home:render", { detail: { lang } }));
 }
 
-function resolveTheme(choice) {
-  return choice === "auto" ? (systemTheme.matches ? "dark" : "light") : choice;
-}
-
-function applyTheme(choice) {
-  const theme = resolveTheme(choice);
-  document.documentElement.dataset.theme = choice;
-  themeOptions.forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === choice));
-  });
+function applyTheme(theme) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dark" ? "#110c0a" : "#faf8f3");
-  try { localStorage.setItem("theme", choice); } catch (e) {}
   document.dispatchEvent(new CustomEvent("home:theme", { detail: { theme } }));
 }
-
-// 初始化语言：localStorage → 浏览器语言 → 中文
-function initLang() {
-  let lang;
-  try { lang = localStorage.getItem("lang"); } catch (e) {}
-  if (!lang) {
-    const nav = (navigator.language || "zh").toLowerCase();
-    if (nav.startsWith("ja")) lang = "ja";
-    else if (nav.startsWith("en")) lang = "en";
-    else lang = "zh";
-  }
-  return I18N[lang] ? lang : "zh";
-}
-
-document.querySelectorAll(".languages button").forEach((btn) => {
-  btn.addEventListener("click", () => applyLang(btn.dataset.lang));
-});
-
-themeOptions.forEach((button) => {
-  button.addEventListener("click", () => applyTheme(button.dataset.themeChoice));
-});
-systemTheme.addEventListener("change", () => {
-  if (document.documentElement.dataset.theme === "auto") applyTheme("auto");
-});
 
 const toTopButton = document.querySelector(".to-top");
 if (toTopButton) {
@@ -464,6 +494,6 @@ if (toTopButton) {
   });
 }
 
-applyLang(initLang());
-applyTheme(document.documentElement.dataset.theme);
+Portfolio.onLanguage(applyLang);
+Portfolio.onTheme(applyTheme);
 document.getElementById("year").textContent = new Date().getFullYear();

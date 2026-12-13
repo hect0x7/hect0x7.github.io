@@ -2069,7 +2069,7 @@
     [
       VFS_KEY, FAV_KEY, CUTS_KEY, 'jmv-blindbox-later', 'jmv-blindbox-recent', 'jmv-radio-recent',
       MSG_KEY, SYNC_KEY, SYNC_CLIENT_KEY, AUTH_KEY, BG_ID_KEY,
-      BOOKMARKS_KEY, 'jmv_folder_sort_prefs', RECENT_DIRS_KEY, RECENT_PATHS_KEY
+      BOOKMARKS_KEY, 'jmv_folder_sort_prefs', RECENT_DIRS_KEY, RECENT_PATHS_KEY, 'jmv-recent-position'
     ].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) {}
     });

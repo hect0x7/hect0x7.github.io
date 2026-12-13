@@ -9,13 +9,15 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f5f2eb'/%3E%3Ccircle cx='32' cy='32' r='15' fill='%23c82e36'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="../../portfolio.css?v=2">
+  <script src="../../portfolio.js?v=2" data-preferences="language"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=76">
+    <link rel="stylesheet" href="styles.css?v=79">
 </head>
 <body>
 <header class="site-header">
     <div class="brand-cluster">
-        <a class="portfolio-home" href="../../" aria-label="返回 hect0x7 作品集主页" title="返回 hect0x7 作品集主页">hect0x7</a>
+        <a class="portfolio-home" href="../../" data-portfolio-home aria-label="返回作品集主页"><span class="portfolio-name">hect0x7</span></a>
         <a class="brand" href="#top">
             <strong data-copy="siteTitle"></strong>
             <span data-copy="siteTagline"></span>
@@ -32,12 +34,8 @@
             <span class="transport-icon" aria-hidden="true"></span>
             <span class="header-autoplay-label" data-copy="autoplayHeader"></span>
         </button>
-        <div class="languages" aria-label="语言切换">
-            <button class="active" data-lang="zh">中</button>
-            <button data-lang="ja">日</button>
-            <button data-lang="en">EN</button>
-        </div>
-        <button class="season-dot" type="button" aria-pressed="true" data-copy-aria="particleToggle"><span aria-hidden="true"></span></button>
+        <div class="portfolio-controls"></div>
+            <button class="season-dot" type="button" aria-pressed="true" data-copy-aria="particleToggle"><span aria-hidden="true"></span></button>
     </div>
 </header>
 
@@ -146,6 +144,6 @@
     <a href="#top" data-copy="backTop"></a>
 </footer>
 
-<script src="script.js?v=73"></script>
+<script src="script.js?v=74"></script>
 </body>
 </html>
