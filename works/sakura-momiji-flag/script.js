@@ -345,12 +345,12 @@ function createParticleScene(canvas, { count, mode, observe = true, maxDpr = 1.7
                 if (visible && enabled) syncAnimationPreference();
             }
         },
-        setEnabled(nextEnabled) {
+        setEnabled(nextEnabled, keepFrame=false) {
             enabled = nextEnabled;
             if (!enabled) {
                 if (frame) cancelAnimationFrame(frame);
                 frame = 0;
-                context.clearRect(0, 0, width, height);
+                if (!keepFrame) context.clearRect(0, 0, width, height);
             } else syncAnimationPreference();
         },
         setSeason(nextSeason, progress = 0) {
@@ -395,6 +395,28 @@ function setParticlesEnabled(enabled) {
     continuationParticles?.setEnabled(enabled);
     localStorage.setItem('season-particles-enabled', String(enabled));
 }
+
+// A world change is already covered by the previous frame in the dialog.
+// Settle the underlying card now so Escape can use its real image rect.
+document.addEventListener('world-select', event => {
+    const index = panels.indexOf(event.detail.panel);
+    if (index < 0) return;
+    measure();
+    window.scrollTo({top:scrollYForPanel(index), behavior:'instant'});
+    update();
+});
+
+document.addEventListener('world-visibility', event => {
+    const { open } = event.detail;
+    // Stop momentum without centering a partially visible card under the transition.
+    if (open) {
+        pauseAutoplay();
+        cancelPendingLayoutRebase();
+        window.scrollTo({top:scrollY, behavior:'instant'});
+    } else measure();
+    const animate = !open && particleToggle.getAttribute('aria-pressed') === 'true';
+    for (const layer of [heroParticles, journeyParticles, continuationParticles]) layer?.setEnabled(animate,open);
+});
 
 let continuationAdopted = false;
 
@@ -571,6 +593,10 @@ function panelStateForTranslate(translateProgress) {
 }
 
 function measure() {
+    // Keep the same point in a landscape when resizing or rotating a device.
+    // The old scroll offset alone is meaningless once svh and panel gaps change.
+    const resizing = metrics && (metrics.viewportWidth !== innerWidth || metrics.viewportHeight !== sticky.offsetHeight);
+    const anchor = resizing && metrics.landscapeAnchor;
     journey.style.height = `${panels.length * 100 + 80}${stableViewportUnit}`;
     const firstPanel = panels[0];
     const lastPanel = panels.at(-1);
@@ -588,6 +614,12 @@ function measure() {
         trackWidth: track.scrollWidth,
         panelCenters: panels.map(panel => panel.offsetLeft + panel.offsetWidth / 2)
     };
+    if (anchor && layoutRefreshWaypoint === null && autoplay.state !== 'playing') {
+        const center = metrics.panelCenters[anchor.index] - innerWidth / 2;
+        const progress = (center + anchor.offset * innerWidth) / metrics.maxTranslate;
+        const top = scrollYForRaw(INTRO_PHASE + progress * (1 - INTRO_PHASE));
+        window.scrollTo({ top, behavior: 'instant' });
+    }
     update();
 }
 
@@ -687,11 +719,19 @@ function update() {
     }
 
     track.style.transform = `translate3d(${-metrics.maxTranslate * translateProgress}px, 0, 0)`;
+    metrics.landscapeAnchor = null;
     if (raw < INTRO_PHASE) {
         setActive(0, raw / INTRO_PHASE * .5);
     } else {
         const panelState = panelStateForTranslate(translateProgress);
         setActive(panelState.index, panelState.localProgress);
+        if (panels[panelState.index].querySelector('[data-landscape]')) {
+            const center = metrics.panelCenters[panelState.index] - innerWidth / 2;
+            metrics.landscapeAnchor = {
+                index: panelState.index,
+                offset: (translateProgress * metrics.maxTranslate - center) / innerWidth
+            };
+        }
     }
 }
 
@@ -1137,6 +1177,7 @@ const endPointerGesture = event => {
 addEventListener('pointerup', endPointerGesture, { passive: true });
 addEventListener('pointercancel', endPointerGesture, { passive: true });
 addEventListener('keydown', event => {
+    if (document.querySelector('.world[open]')) return;
     const target = event.target;
     const isTyping = target instanceof HTMLElement && (
         target.isContentEditable ||
@@ -1201,7 +1242,8 @@ function scheduleLayoutRefresh() {
     const trackChanged = !metrics || metrics.trackWidth !== track.scrollWidth;
     if (!widthChanged && !stableHeightChanged && !trackChanged && !layoutRefreshTimer) return;
 
-    if (!layoutRefreshUserTakeover && layoutRefreshWaypoint === null && autoplay.timeline.length && (
+    if (!document.documentElement.classList.contains('roaming') &&
+        !layoutRefreshUserTakeover && layoutRefreshWaypoint === null && autoplay.timeline.length && (
         autoplay.state === 'playing' ||
         (autoplay.state === 'paused' && Math.abs(scrollY - autoplay.pauseY) <= 8)
     )) {
@@ -1209,6 +1251,7 @@ function scheduleLayoutRefresh() {
     }
     pauseAutoplay();
     clearTimeout(layoutRefreshTimer);
+    if (metrics?.landscapeAnchor && layoutRefreshWaypoint === null) measure();
     const generation = ++layoutRefreshGeneration;
     layoutRefreshTimer = setTimeout(() => {
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1240,6 +1283,8 @@ const revealObserver = new IntersectionObserver(entries => {
 document.querySelectorAll('.reveal').forEach(element => revealObserver.observe(element));
 
 const zh = {
+    explore: '进入 3D 开放世界',
+    exploreHint: '全部 12 景，皆可进入 3D 开放世界漫游',
     siteTitle: '一面旗，两个季节',
     siteTagline: '樱花的白，红叶的红',
     particleToggle: '切换季节粒子效果',
@@ -1275,6 +1320,8 @@ const zh = {
 };
 
 const ja = {
+    explore: '3D の世界へ',
+    exploreHint: '全12景を3Dで自由に散策',
     siteTitle: '二つの季節の旗',
     siteTagline: '桜の白、紅葉の赤',
     particleToggle: '季節の粒子効果を切り替える',
@@ -1309,6 +1356,8 @@ const ja = {
 };
 
 const en = {
+    explore: 'Explore in 3D',
+    exploreHint: 'Roam freely through all 12 landscapes in 3D',
     siteTitle: 'A Flag of Two Seasons',
     siteTagline: 'White of Blossom, Red of Leaf',
     particleToggle: 'Toggle seasonal particle effects',
