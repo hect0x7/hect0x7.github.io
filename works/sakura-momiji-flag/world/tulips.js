@@ -211,7 +211,7 @@ export function flowerBeds(w,y) {
     const flat=flowers(w,atlas,false),solid=flowers(w,atlas,true);
     const models=[specimen(false),specimen(true)];
     const quad=new T.PlaneGeometry(1,1);
-    const colors=[[1.13,.008,.005],[1.53,.85,.003],[1.29,.154,.27],[1.3,1.15,.95],[1.19,.97,.001]];
+    const colors=[[.97,.026,.016],[1.4,.74,.04],[1.18,.182,.25],[1.24,1.1,.93],[1.1,.88,.029]];
     const tiles=new Map();
     for(let j=0;j<143;j++) {
         const z=10.72+j*.218;
@@ -229,8 +229,11 @@ export function flowerBeds(w,y) {
             const {roots,dyes}=tiles.get(key);
             const size=rape?.815+.43*r():.47+.211*r();
             roots.push(x+(r()-.5)*.14,y-.027,z+(r()-.5)*.143,size);
-            const [red,g,b]=colors[color],lum=.5+r()*.58;
-            dyes.push(red*lum,g*lum,b*lum,2*PI*r());
+            // The same cultivar opens unevenly along a drill. Bake patches
+            // of newer and spent flowers into both near and far instances.
+            const bloom=sin(.37*x+.22*z)+.56*cos(.86*x-.39*z)+.39*sin(1.8*z+.13*x);
+            const [red,g,b]=colors[color],lum=(.5+r()*.58)*(.91+.126*bloom);
+            dyes.push(red*lum,g*lum*(1+.088*bloom),b*lum,2*PI*r());
         }
     }
     // Compact the detailed pass to the actual circle of visible roots.

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { MeshData, limb, agedBark } from './flora.js?v=87';
+import { MeshData, limb, agedBark } from './flora.js?v=89';
 
 const { PI, cos, sin } = Math;
 const up = new T.Vector3(0,1,0);

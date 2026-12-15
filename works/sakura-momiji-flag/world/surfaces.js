@@ -71,8 +71,10 @@ export function surfaces(w) {
         if (!texture) {
             texture = new T.Texture();
             texture.wrapS = texture.wrapT = T.RepeatWrapping;
-            texture.anisotropy = 4;
-            const path = new URL('../assets/surfaces/' + name + '.webp?v=87', import.meta.url);
+            // Noise is sampled in a warped domain. Trilinear mips avoid
+            // sharpening the horizon into isolated moving points.
+            texture.anisotropy = name==='haze' ? 1 : 4;
+            const path = new URL('../assets/surfaces/' + name + '.webp?v=89', import.meta.url);
             w.load(loader.loadAsync(path.href).then(loaded => {
                 if (w.signal.aborted) return;
                 texture.image = loaded.image;
@@ -97,6 +99,12 @@ export function surfaces(w) {
             roughness: name === 'wood' ? .89 : (name === 'tile' ? .78 : 1),
             metalness: 0
         });
+        // Albedo is stored in sRGB. Using its decoded green channel as
+        // roughness directly turned dark grain into specular pinholes.
+        if (!finish && (name==='wood' || name==='stone')) {
+            material.normalScale.setScalar(name==='wood' ? .72 : .82);
+            material.onBeforeCompile=weathered;
+        }
         if (finish) material.normalScale.setScalar(.32);
         if (finish==='paving') material.onBeforeCompile=pavingJoints;
         material.name = name;
@@ -106,6 +114,15 @@ export function surfaces(w) {
     // A dark pore in the albedo must not become a polished spot on a worn sill.
     w.bankStone = (color, x, y) => w.mat('stone', color, x, y, 'worn');
     w.paver = (color, x, y) => w.mat('stone', color, x, y, 'paving');
+    function weathered(shader) {
+        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+            float roughnessFactor=roughness;
+            #ifdef USE_ROUGHNESSMAP
+                float pore=texture2D(roughnessMap,vRoughnessMapUv).g;
+                roughnessFactor*=.63+.33*smoothstep(.12,.84,pore);
+            #endif
+        `);
+    }
     // Fit the blocks edge to edge. Filter the mortar on the top face over
     // its pixel footprint instead of revealing a sliver of dark subsoil.
     function pavingJoints(shader) {
@@ -305,7 +322,11 @@ export function reflections(w, renderer, camera) {
                     vec4 p = modelMatrix * vec4(position, 1.);
                     worldPos = p.xyz;
                     mirrorCoord = projection * p;
-                    #ifndef POND
+                    #ifdef SHORE
+                        // Match the old ray at the typical height of the
+                        // reflected bank. The water itself is animated live.
+                        mirrorCoord += parallax;
+                    #elif !defined(POND)
                         // Reproject the previous view along today's reflected
                         // ray to the shoin windows, about 5.5 m from the desk.
                         mirrorCoord += parallax*(1.-mirrorCoord.w/5.5);
@@ -381,21 +402,34 @@ export function reflections(w, renderer, camera) {
                     // water, wakes, fish and glints at display rate. From
                     // above, the reflected shore is many metres away.
                     const kind=mesh.userData.surface;
-                    const overhead=(kind==='pond'||kind==='hozu'||kind==='lake') && h-eye.y>10;
-                    const slack=Math.max(.016,(h-eye.y)*(overhead?.004:.002));
+                    const bank=kind==='lake'||kind==='funakawa';
+                    const altitude=h-eye.y;
+                    const overhead=(kind==='pond'||kind==='hozu'||kind==='sea'||bank) && altitude>10;
+                    // Approximate the dominant reflected plane by the
+                    // opposite crowns. Motion parallel to the bank is then
+                    // exact on that plane, even during a steady pan.
+                    const slack=bank ? .035+altitude*.013 : Math.max(.016,altitude*(overhead?.006:.002));
                     // From above the garden only tiny patches of pond show
                     // through the trees. Reuse their background longer when
                     // the camera is stationary. Ripples still run every frame.
                     const movement=eye.distanceToSquared(cache.eye);
-                    const reuse=overhead ? (kind==='pond' && movement<1e-6 ? .22 : .074)
+                    const reuse=bank ? .052 : overhead ? (kind==='pond' && movement<1e-6 ? .22 : .074)
                         : kind==='hozu' ? .052 : .035;
-                    if (!lightChanged && target.width===width && target.height===height &&
+                    // The torii and the distant shore have very different parallax.
+                    // Reusing one projection during a dolly makes the pillars skip.
+                    const movingTide=mesh.material.defines.SHELTERED_TIDE && movement>1e-8;
+                    if (!movingTide && !lightChanged && target.width===width && target.height===height &&
                         w.clock.value-cache.time<reuse && movement<slack*slack &&
-                        camera.quaternion.angleTo(cache.rotation)<(overhead?.006:.003) &&
-                        Math.abs(camera.fov-cache.fov)<.09 && camera.aspect===cache.aspect) {
-                        if (!overhead && kind!=='hozu') cache.time=-1;
+                        camera.quaternion.angleTo(cache.rotation)<(bank?.012:overhead?.006:.003) &&
+                        Math.abs(camera.fov-cache.fov)<(bank?.25:.09) && camera.aspect===cache.aspect) {
+                        if (bank) {
+                            const k=6/(6+altitude);
+                            mesh.material.uniforms.parallax.value.set(cache.eye.x-eye.x,cache.eye.y-eye.y,
+                                cache.eye.z-eye.z,0).multiplyScalar(k).applyMatrix4(projection);
+                        } else if (!overhead && kind!=='hozu') cache.time=-1;
                         continue;
                     }
+                    if(bank) mesh.material.uniforms.parallax.value.set(0,0,0,0);
                 } else {
                     const shift=mesh.material.uniforms.parallax.value;
                     // Reuse at most one frame of lacquer on a very slow dolly.
@@ -450,14 +484,30 @@ const waterLight = `
     uniform sampler2D reflection, surface;
     uniform float time;
     uniform vec3 sunDir, sunColor, zenith, horizon;
+    #ifdef SHELTERED_TIDE
+        uniform vec4 tideLens;
+        uniform mat4 projection;
+    #endif
     varying vec4 mirrorCoord;
     varying vec3 worldPos;
     void main() {
-        vec3 eye = cameraPosition-worldPos;
-        float range = length(eye);
-        eye /= range;
-        vec2 st = mirrorCoord.xy/mirrorCoord.w*.5+.5;
-        vec2 p = worldPos.xz;
+        #ifdef SHELTERED_TIDE
+            // Reconstruct the y=0 intersection from the pixel's ray. Interpolating
+            // a reflection across two clipped 5.5 km triangles loses precision
+            // when the eye is only a metre above the tide.
+            vec2 film = (gl_FragCoord.xy*tideLens.xy-1.)*tideLens.zw;
+            vec3 eye = normalize(vec3(-film,1.)*mat3(viewMatrix));
+            float range = cameraPosition.y/max(eye.y,1e-6);
+            vec2 p = cameraPosition.xz-eye.xz*range;
+            vec4 mirror = projection*vec4(p.x,0.,p.y,1.);
+            vec2 st = mirror.xy/mirror.w*.5+.5;
+        #else
+            vec3 eye = cameraPosition-worldPos;
+            float range = length(eye);
+            eye /= range;
+            vec2 st = mirrorCoord.xy/mirrorCoord.w*.5+.5;
+            vec2 p = worldPos.xz;
+        #endif
         vec2 flow = vec2(.009,-.021)*time;
         vec2 wind = vec2(texture2D(surface,.0031*p+flow*.071).r,
                          texture2D(surface,.0046*p.yx-flow*.053).r)-.5;
@@ -465,9 +515,21 @@ const waterLight = `
                          texture2D(surface,.031*p.yx-wind*.38-flow*.17).r)-.5;
         vec2 a = (p+.48*eddy+wind*2.4)*vec2(.115,.32);
         vec2 b = mat2(.91,.415,-.415,.91)*a-.36*wind;
-        float l = texture2D(surface,a+flow,-.82).r-.5;
-        float r = texture2D(surface,b*1.61-flow*1.13,-.63).r-.5;
-        float chop = texture2D(surface,a*.32-flow*.37+eddy*.12,-.74).r-.5;
+        #ifdef SHELTERED_TIDE
+            // At grazing incidence a pixel spans many capillary waves. Filter
+            // their slopes before the nonlinear reflection and specular terms.
+            float footprint = max(length(dFdx(p)),length(dFdy(p)));
+            float detail = smoothstep(.025,.22,eye.y)*(1.-smoothstep(.018,.18,footprint));
+            float l = (texture2D(surface,a+flow,1.15).r-.5)*detail;
+            float r = (texture2D(surface,b*1.61-flow*1.13,1.35).r-.5)*detail;
+            // Long swells still move under the gate when the fine waves vanish.
+            float chop = texture2D(surface,a*.14-flow*.19+eddy*.045,.85).r-.5;
+            chop *= 1.-smoothstep(.12,.8,footprint);
+        #else
+            float l = texture2D(surface,a+flow,-.82).r-.5;
+            float r = texture2D(surface,b*1.61-flow*1.13,-.63).r-.5;
+            float chop = texture2D(surface,a*.32-flow*.37+eddy*.12,-.74).r-.5;
+        #endif
         vec2 slope = vec2(.42*r-.29*l,l+.44*r+.54*chop);
         float grazing = pow(1.-max(0.,eye.y),3.);
         vec2 rim = min(st,1.-st);
@@ -475,6 +537,9 @@ const waterLight = `
         #ifdef TIDAL
             float offshore = smoothstep(78.,259.,range);
             float scale = (1.-.97*offshore)*(1.-.66*smoothstep(8.,54.,cameraPosition.y));
+            #ifdef SHELTERED_TIDE
+                scale *= .34+.31*detail;
+            #endif
             vec3 n = normalize(vec3(.16*slope.x,1.,.145*slope.y)*vec3(scale,1.,scale));
             vec2 perturb = (mat3(viewMatrix)*(reflect(-eye,n)-vec3(-eye.x,eye.y,-eye.z))).xy;
             vec2 uv = st + edge*clamp(perturb*.49,vec2(-.018),vec2(.018));
@@ -490,7 +555,12 @@ const waterLight = `
             // even where the distant islands occlude the solar disk.
             float gleam = pow(max(0.,dot(eye.xz,-sunDir.xz)),4.);
             water += vec3(.157,.055,.033)*warm*gleam*(.48+.52*grazing)*(.9+l+2.*r);
-            water += sunColor*(.26*pow(sun,96.)+2.2*pow(sun,2260.));
+            #ifdef SHELTERED_TIDE
+                float gloss = mix(340.,1150.,detail);
+                water += sunColor*(.26*pow(sun,96.)+.001*gloss*pow(sun,gloss));
+            #else
+                water += sunColor*(.26*pow(sun,96.)+2.2*pow(sun,2260.));
+            #endif
             water *= clamp(1.+(.19*eddy.y+.77*chop+1.03*l-.67*r)*scale+.14*wind.x,.56,1.55);
             water = mix(water,basin,.26*offshore);
             water = mix(water,horizon,smoothstep(1050.,2380.,range));

@@ -1,10 +1,10 @@
 import * as T from 'three';
-import { precinct } from './toji-halls.js?v=87';
-import { minami } from './kyoto-basin.js?v=87';
-import { fern } from './groundcover.js?v=87';
-import { groundTiles } from './surfaces.js?v=87';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=87';
-import { canopy } from './lakeside-maples.js?v=87';
+import { precinct } from './toji-halls.js?v=89';
+import { minami } from './kyoto-basin.js?v=89';
+import { fern } from './groundcover.js?v=89';
+import { groundTiles } from './surfaces.js?v=89';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
+import { canopy } from './lakeside-maples.js?v=89';
 
 const { abs, sin, cos, PI, exp, hypot, min, max, floor } = Math;
 const { smoothstep } = T.MathUtils;

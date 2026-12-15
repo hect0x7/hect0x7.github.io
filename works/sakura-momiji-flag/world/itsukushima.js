@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { MeshData } from './flora.js?v=87';
+import { MeshData } from './flora.js?v=89';
 
 const {abs,cos,sin,PI,max}=Math;
 const {smoothstep}=T.MathUtils;

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { valleyLevel as floor } from './kiyomizu-paths.js?v=87';
+import { valleyLevel as floor } from './kiyomizu-paths.js?v=89';
 
 const { sin, cos, abs, PI }=Math;
 const waterX=-44.48;

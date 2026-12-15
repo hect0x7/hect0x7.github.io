@@ -50,26 +50,26 @@ export function film(w, gpu, camera) {
                 float r=clamp(.031*z,.086,.79);
                 vec2 radius = r * .45 / (focal*z);
                 vec2 d = vec2(cos(noise*3.14159),sin(noise*3.14159));
-                for(int i=0;i<5;++i){
-                    vec2 u=d*radius*(.16+.17*float(i));
+                for(int i=0;i<4;++i){
+                    vec2 u=d*radius*(.17+.22*float(i));
                     ao+=max(0.,contact(u,z,r)+contact(-u,z,r));
                     d=mat2(.36,-.933,.933,.36)*d;
                 }
-                return 1.-min(.46,ao*.128)*(1.-smoothstep(15.,60.,z));
+                return 1.-min(.42,ao*.152)*(1.-smoothstep(15.,60.,z));
             }
             vec3 scatter(vec3 origin,vec3 ray,float depth,float noise){
                 vec3 start=(toSun*vec4(origin,1.)).xyz;
                 float range = min(depth,32.);
-                vec3 dir=(toSun*vec4(ray,0.)).xyz*(range/8.);
+                vec3 dir=(toSun*vec4(ray,0.)).xyz*(range/6.);
                 vec3 q=start+dir*noise;
                 float clear=0.;
-                for(int i=0;i<8;i++){
+                for(int i=0;i<6;i++){
                     float v=texture(shadowDepth,q);
                     if (min(q.x,q.y)>.003 && max(q.x,q.y)<.997 && q.z<1. && q.z>0.) clear+=v;
                     q+=dir;
                 }
                 float mu=max(0.,dot(rayDir,normalize(ray)));
-                return tint*(.45+2.8*pow(mu,5.))*clear*range*.00024;
+                return tint*(.45+2.8*pow(mu,5.))*clear*range*.00032;
             }
             float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
             void main(){
@@ -127,12 +127,21 @@ export function film(w, gpu, camera) {
                     color=mix(color,vec3(luma(color)),.052);
                     color+=vec3(.0029,.0024,.0031);
                 #endif
+                // Ease bright, saturated pigments into the film shoulder
+                // before ACES can clip just one channel. Preserve moonlit
+                // water and deep lacquer by keeping the toe local to shadows.
+                float Y=luma(color);
+                float peak=max(max(color.r,color.g),color.b);
+                float dye=smoothstep(.24,1.4,peak-Y);
+                color=mix(color,vec3(Y),.081*dye);
+                color*=1.-.135*smoothstep(.64,3.2,peak);
+                color+=vec3(.0016,.0026,.0044)*(1.-smoothstep(.0,.113,Y));
                 vec2 edge=st-.5;
-                color*=1.-.38*dot(edge,edge);
+                color*=1.-.34*dot(edge,edge);
                 gl_FragColor=vec4(color,1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
-                gl_FragColor.rgb+=(noise-.5)*.013;
+                gl_FragColor.rgb+=(noise-.5)*.009;
             }`
     });
     const geometry = new T.PlaneGeometry(2,2);
@@ -156,6 +165,7 @@ export function film(w, gpu, camera) {
         draw() {
             const {width,height} = gpu.domElement;
             target.setSize(width,height);
+            uniforms.planes.value.set(camera.near,camera.far);
             uniforms.invSize.value.set(1/width,1/height);
             uniforms.focal.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5]);
             gpu.setRenderTarget(target);

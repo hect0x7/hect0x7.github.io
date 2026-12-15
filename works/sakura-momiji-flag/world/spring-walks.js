@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { visitors } from './hanami.js?v=87';
-import { houses } from './spring-houses.js?v=87';
-import { boats, willows } from './jikkokubune.js?v=87';
-import { avenue, gardens } from './cherry-avenue.js?v=87';
-import { banks, petals } from './spring-water.js?v=87';
+import { visitors } from './hanami.js?v=89';
+import { houses } from './spring-houses.js?v=89';
+import { boats, willows } from './jikkokubune.js?v=89';
+import { avenue, gardens } from './cherry-avenue.js?v=89';
+import { banks, petals } from './spring-water.js?v=89';
 
 const {sin,cos,abs,PI,floor,hypot}=Math;
 const sides=[-1,1];

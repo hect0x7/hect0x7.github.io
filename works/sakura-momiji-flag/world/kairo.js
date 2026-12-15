@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { leaf } from './air.js?v=87';
-import { fern } from './groundcover.js?v=87';
+import { leaf } from './air.js?v=89';
+import { fern } from './groundcover.js?v=89';
 
 const { abs, sin, cos, PI, max, min } = Math;
 const { smoothstep, lerp } = T.MathUtils;
@@ -35,12 +35,63 @@ const bridgeHeight = (dx,z) => 1.87 + (z===0 ? .14 : .58)*max(0,1-(dx/3.36)**2);
 const deck = z => 1.87 - 1.03*smoothstep(-z,1.2,9);
 const span = z => z<=-14.4 ? 3.12 : 1.22;
 
+// Anchor the damp band to lake level in both cameras. Capillary stains climb
+// farther up porous wood than basalt. On stone the dry lip catches lichen.
+function weather(w,material,wood=false) {
+    const finish=material.onBeforeCompile, key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+(wood?' wet piles':' wet stone');
+    material.onBeforeCompile=shader=>{
+        finish.call(material,shader);
+        shader.uniforms.stain=w.sky.noiseMap;
+        if(!wood) shader.uniforms.lichen={value:w.texture('moss',1,1,true)};
+        shader.fragmentShader='uniform sampler2D stain,lichen;\n'+shader.fragmentShader
+            .replace('#include <metalnessmap_fragment>',`
+                #include <metalnessmap_fragment>
+                vec3 locationWS=cameraPosition-vViewPosition*mat3(viewMatrix);
+                vec2 site=locationWS.xz+locationWS.y*vec2(.34,.68);
+                float patina=texture2D(stain,site*.26).r;
+                float fleck=sampledDiffuseColor.g;
+                float tide=locationWS.y-(.11*patina+.055*fleck);
+                ${wood?`
+                    float damp=1.-smoothstep(.01,.22,tide);
+                    float silver=smoothstep(.36,.78,.69*patina+.31*fleck);
+                    float seam=smoothstep(.05,.1,tide)*(1.-smoothstep(.1,.13,tide));
+                    diffuseColor.rgb*=mix(vec3(.91,.98,1.02),vec3(1.12,1.35,1.64),silver);
+                    diffuseColor.rgb*=1.-.65*damp+.37*seam;
+                    roughnessFactor=mix(.73+.13*silver,.36,damp);
+                `:`
+                    float damp=max(1.-smoothstep(-.06,.12,tide),.65*smoothstep(.49,.7,patina));
+                    // Project lichen across the fracture planes. Using only
+                    // the top projection streaks the steep creek-side faces.
+                    vec3 axis=normalize(vNormal)*mat3(viewMatrix);
+                    vec3 weight=axis*axis;
+                    vec3 tuft=weight.x*texture2D(lichen,locationWS.zy).rgb
+                        +weight.y*texture2D(lichen,locationWS.xz).rgb
+                        +weight.z*texture2D(lichen,locationWS.xy).rgb;
+                    float grit=texture2D(map,1.72*(site+vec2(.83,-.39)*locationWS.y)).r;
+                    float moss=smoothstep(.45,.71,.58*patina+.42*tuft.g+.13*axis.y-.12*(grit-.58));
+                    moss*=smoothstep(-.02,.18,tide)*mix(.45,1.,1.-smoothstep(1.1,2.1,locationWS.y));
+                    diffuseColor.rgb=mix(diffuseColor.rgb,tuft*vec3(.135,.196,.052),moss);
+                    diffuseColor.rgb*=.37+.22*fleck+.8*grit-.31*damp;
+                    roughnessFactor=mix(.87+.08*fleck,.39,damp);
+                `}
+            `);
+    };
+    return material;
+}
+
 function crossings(w) {
-    const { box, beam, block, mat, rng } = w;
-    const granite = [0xb5aca0,0x9e988d,0x948f85,0xa29f96].map(c=>w.paver(c,1.2,.71));
+    const { box, block, mat, rng } = w;
+    const granite = [0xb5aca0,0x9e988d,0x948f85,0xa29f96].map(c=>weather(w,w.paver(c,1.2,.71)));
     const paving = () => granite[Math.floor(rng()*granite.length)];
-    const dark = w.bankStone(0x807d70);
-    const cap = mat('tile',0x45423e);
+    const dark = weather(w,w.bankStone(0x807d70));
+    // The bronze gibōshi is a single turned casting on each corner post.
+    const profile=[[.128,.026],[.128,.056],[.085,.071],[.075,.094],
+        [.088,.111],[.066,.143],[.024,.166],[0,.189]].map(p=>new T.Vector2(...p));
+    const caps=new T.InstancedMesh(new T.LatheGeometry(profile,12),mat('tile',0x466257),8);
+    caps.castShadow=caps.receiveShadow=true;
+    w.scene.add(caps);
+    let cap=0;
     // Break joints between courses, with a narrow coping at the water's edge.
     for (const [a,b] of [[-55,-11.36],[-4.64,55]]) {
         for (let row=0;row<4;row++) {
@@ -75,17 +126,19 @@ function crossings(w) {
                 const end=i===0||i===6;
                 const post=end ? .265 : .16, h=y(dx)+(end?1.01:.83);
                 box(granite[1],x,(h+y(dx))*.5-.1,v,post,h-y(dx)+.2,post);
-                box(dark,x,h,v,post+.052,.068,post+.052);
-                block(x,v,post,post,y(dx)-.1,h+(end ? .189 : .034));
-                if(end) {
-                    beam(cap,[x,h,v],[x,h+.112,v],.123,.061,8);
-                    beam(cap,[x,h+.112,v],[x,h+.189,v],.063,.001,8);
-                }
+                box(dark,x,h-.052,v,post+.03,.058,post+.03);
+                box(granite[2],x,h,v,post+.067,.061,post+.067);
+                box(dark,x,y(dx)+.11,v,post+.059,.21,post+.059);
+                block(x,v,post+.067,post+.067,y(dx)-.1,h+(end ? .189 : .034));
+                if(end) caps.setMatrixAt(cap++,new T.Matrix4().makeTranslation(x,h,v));
                 if(i===6) continue;
                 const rail=w.bridgeSpan(x,y(dx),x+1.06,y(dx+1.06));
-                for (const height of [.26,.739])
-                    rail(granite[0],height,v,.12,.131);
-                block(x+.53,v,1.23,.18,y(dx)-.1,h+.07);
+                rail(granite[0],.26,v,.12,.131);
+                rail(dark,.697,v,.085,.118);
+                rail(granite[0],.764,v,.073,.16);
+                const middle=(y(dx)+y(dx+1.06))*.5;
+                box(granite[3],x+.53,middle+.48,v,.084,.385,.086);
+                block(x+.53,v,1.23,.18,y(dx)-.1,max(h,y(dx+1.06)+.83)+.07);
             }
         }
     }
@@ -93,21 +146,35 @@ function crossings(w) {
 
 function jetty(w) {
     const { box, beam, block, mat, rng } = w;
-    const timber=mat('wood',0x644538,1.31,1);
-    const iron=mat('tile',0x454845);
-    const rope=mat('wood',0xbd996b,1,.5);
-    const boards=[0xa8805e,0x86664d,0x987353,0xaf8967,0x8e6c50].map((c,i)=>mat('wood',c,.23+i*.033,1.41+i*.37));
+    const timber=weather(w,mat('wood',0x8d725c,1.31,1),true);
+    const iron=mat('tile',0x545450);
+    const rope=mat('wood',0xc4a87b,1,.5);
+    rope.roughnessMap=null;
+    const boards=[0xab8d70,0x8c7562,0xa38a73,0xb89e81,0x997f67].map((c,i)=>mat('wood',c,.23+i*.033,1.41+i*.37));
+    rope.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+            #include <map_fragment>
+            float yarn=dot(vMapUv,vec2(3.,-19.));
+            float fibre=cos(yarn*6.2831853)*(1.-smoothstep(.16,.55,fwidth(yarn)));
+            diffuseColor.rgb*=.84+.21*fibre;
+        `);
+    };
     // Filter the join over its projected width instead of leaving tiny gaps
     // between boards that alias into a dashed line at grazing angles.
-    for(const board of boards) board.onBeforeCompile=shader=>{
+    function boardFinish(shader) {
         const varying='varying float plank;\n';
         shader.vertexShader=varying+shader.vertexShader.replace('#include <uv_vertex>',`
             #include <uv_vertex>
-            plank=uv.x;
+            // Continue the grain over the board edge, where the box UV
+            // convention swaps the long and short dimensions.
+            bool edge=abs(normal.x)>.5;
+            plank=edge ? .5 : uv.x;
+            vec2 grain=edge ? vec2(uv.y*.56,uv.x) : uv;
+            grain.y*=mix(1.,2.56,step(4.,length(instanceMatrix[2].xyz)));
             vec2 offsetUV=fract(instanceMatrix[3].zz*vec2(1.824,3.539));
-            vMapUv+=offsetUV;
-            vNormalMapUv+=offsetUV;
-            vRoughnessMapUv+=offsetUV;
+            vMapUv=(mapTransform*vec3(grain,1.)).xy+offsetUV;
+            vNormalMapUv=vMapUv;
+            vRoughnessMapUv=vMapUv;
         `);
         shader.fragmentShader=varying+shader.fragmentShader.replace('#include <map_fragment>',`
             #include <map_fragment>
@@ -115,7 +182,11 @@ function jetty(w) {
             float width=.022+.62*fwidth(plank);
             diffuseColor.rgb*=1.-.019*(1.-smoothstep(0.,width,dist))/width;
         `);
-    };
+    }
+    for(const board of boards) {
+        board.onBeforeCompile=boardFinish;
+        weather(w,board,true);
+    }
     // The same grade drives the boards, stringers, piles and walking surface.
     for(let i=0;i<84;i++) {
         const z=-1.3-.2*i, width=span(z);
@@ -134,6 +205,18 @@ function jetty(w) {
             block(pierX+dx,z,.164,1.2,deck(z)-.353,deck(z));
         }
     }
+    // One helical lashing per mooring post. Use the same rope as the
+    // handrail, with the longitudinal UV following the lay of the strands.
+    const thread=Array.from({length:47},(_,i)=>{
+        const a=i*PI/7;
+        return new T.Vector3(.119*cos(a),-.205+.00227*i,.119*sin(a));
+    });
+    const binding=new T.TubeGeometry(new T.CatmullRomCurve3(thread),46,.016,5,false);
+    const uv=binding.attributes.uv;
+    for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getY(i),uv.getX(i)*8);
+    const knots=new T.InstancedMesh(binding,rope,18), matrix=new T.Matrix4();
+    knots.castShadow=knots.receiveShadow=true;
+    w.scene.add(knots);
     for (const side of [-1,1]) {
         let prev;
         for(let i=0;i<=8;i++) {
@@ -142,11 +225,26 @@ function jetty(w) {
             const x=pierX+side*(landing?2.91:1.104);
             const top=deck(z)+(landing ? .46 : .86);
             const bed=w.soil(x,z)-.22;
-            beam(timber,[x,bed,z],[x,top,z],.123,.106,12);
-            beam(iron,[x,top-.03,z],[x,top+.018,z],.113,.113,12);
-            for (const dh of [.13,.157,.184])
-                beam(rope,[x,top-dh,z],[x,top+.025-dh,z],.119,.12,12);
-            block(x,z,.21,.21,bed,top);
+            beam(timber,[x,bed,z],[x,top,z],.128,.109,18);
+            beam(iron,[x,top-.058,z],[x,top-.006,z],.116,.116,18);
+            beam(iron,[x,top-.006,z],[x,top+.014,z],.125,.125,18);
+            beam(iron,[x,top+.014,z],[x,top+.043,z],.122,.046,18);
+            knots.setMatrixAt(i+(side>0?9:0),matrix.makeRotationY(i+side).setPosition(x,top,z));
+            block(x,z,.27,.27,bed,top+.043);
+            if(landing) {
+                // Knee braces bear on the stringers and the outer piles.
+                // At water level the fasteners and damp wood sit in silhouette.
+                const sign=i===7?-1:1;
+                box(timber,x-.39*side,.405,z,.12,.92,.14,0,0,side*1.07);
+                box(timber,x,.405,z+.39*sign,.14,.92,.12,sign*1.07);
+                for(let j=0;j<5;j++) {
+                    const t=j*.2+.1,y=.187+.436*t;
+                    block(x-.8*t*side,z,.27,.15,y-.122,y+.122);
+                    block(x,z+.8*t*sign,.15,.27,y-.122,y+.122);
+                }
+                beam(iron,[x,.24,z],[x+side*.146,.24,z],.032,.032,8);
+                beam(iron,[x,.54,z],[x+side*.146,.54,z],.036,.036,8);
+            }
             if(side<0) {
                 const width=landing ? 5.95 : 2.36;
                 box(timber,pierX,deck(z)-.318,z,width,.185,.156);
@@ -169,6 +267,50 @@ function jetty(w) {
     }
 }
 
+// Two irregular courses bend with each bank. Set the chamfer into the soil
+// so the joints remain legible without a coplanar decal on the path.
+const tread = (side,z)=>creek(z)+side*path(z);
+const rise = .038;
+function flagstones(w,terrain) {
+    const positions=[],uvs=[],colors=[],indices=[];
+    for(const side of [-1,1]) for(let row=0,z=1.21;z<43;row++) {
+        const end=z+.48+.09*sin(row*5.7+side)+.05*cos(row*3.1);
+        const split=.19*sin(row*3.8+side);
+        const edges=[-.71+.043*sin(row*3.21),split,.69+.063*cos(row*2.76)];
+        for(let i=0;i<2;i++) {
+            const a=edges[i]+.008, b=edges[i+1]-.008, c=z+.007, d=end-.007;
+            const k=row*2+i+side, u=(a+b)*.5, v=(c+d)*.5;
+            const base=.73+.11*sin(k*1.83)+.055*cos(k*4.68);
+            const chip=.053+.027*sin(k*1.38);
+            function point(dx,t,h,tint) {
+                const x=tread(side,t)+dx;
+                positions.push(x,terrain(x,t)+h,t);
+                uvs.push(x*.91+.33*k,t*.84-.58*k);
+                colors.push(tint,tint*.98,tint*.93);
+            }
+            const center=positions.length/3;
+            point(u,v,rise+.004,base);
+            const rim=[[a,c+chip],[a,v],[a,d-.04],[a+.05,d],[u,d],[b-chip,d],
+                [b,d-.07],[b,v],[b,c+.05],[b-.04,c],[u,c],[a+chip,c]];
+            rim.forEach(([dx,t],j)=>{
+                point(lerp(dx,u,.08),lerp(t,v,.08),rise-.003+.003*sin(j*2+k),base);
+                point(dx,t,-.031,base*.25);
+                const p=center+1+2*j,q=center+1+2*((j+1)%rim.length);
+                indices.push(center,p,q,p,p+1,q+1,p,q+1,q);
+            });
+        }
+        z=end;
+    }
+    const g=new T.BufferGeometry();
+    for(const [name,values,n] of [['position',positions,3],['uv',uvs,2],['color',colors,3]])
+        g.setAttribute(name,new T.Float32BufferAttribute(values,n));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const slate=weather(w,w.bankStone(0xb1ac9e));
+    slate.vertexColors=true;
+    w.mesh(g,slate,false,true);
+}
+
 function walkingSurface(terrain) {
     return (x,z,y=Infinity) => {
         if(z<=-1.2 && z>=-18 && abs(x-pierX)<=span(z) && y>=deck(z)-.1) return deck(z);
@@ -179,7 +321,10 @@ function walkingSurface(terrain) {
             if(y>=top-.2) return top;
         }
         if(dx>3.36 && abs(x)<55 && abs(z)<=1.2) return 1.87;
-        return terrain(x,z);
+        const soil=terrain(x,z);
+        if(z<=1.2 || z>43) return soil;
+        const offset=abs(abs(x-creek(z))-path(z));
+        return soil+rise*(1-smoothstep(offset,.65,.76));
     };
 }
 
@@ -207,8 +352,8 @@ function amenities(w,terrain) {
 
 function grove(w,terrain) {
     const { rng, tree } = w;
-    const leaves=[0xb42a1e,0xd54321,0xb21e14,0xda6322,0xe59123,0xd49f28,0xb32918];
-    const evergreens=[0x35472c,0x646337,0x6e852a,0x688143];
+    const leaves=[0x973420,0xc54922,0x832033,0xc96a2b,0xd49b31,0xb48c38,0x9a2c1a];
+    const evergreens=[0x243e37,0x50532f,0x66703d,0x3e583d];
     const pick=a=>a[Math.floor(rng()*a.length)];
     const roots=[];
     function maple(x,z,h,color,detail) {
@@ -217,9 +362,9 @@ function grove(w,terrain) {
     }
     // Alternate the banks, leaving breaks in the crown for patches of sunlight.
     const old = [
-        [-2.08,4.45,8.72,0xcd4821],[-5.89,6.47,7.2,0xe29019],[-1.76,8.68,7.82,0xba251a],
-        [-10.38,9.17,8.31,0xbe2518],[-13.97,12.41,8.2,0xe55218],[-1.81,12.16,8.79,0xd73818],
-        [-5.55,16.93,7.48,0xdf8919],[-11.17,18.63,9.57,0xba2119],[-10.35,4.01,7.37,0xc83318],
+        [-2.08,4.45,8.72,0xad4220],[-5.89,6.47,7.2,0xc18023],[-1.76,8.68,7.82,0x952126],
+        [-10.38,9.17,8.31,0x9c2a1e],[-13.97,12.41,8.2,0xc65321],[-1.81,12.16,8.79,0xcb3d16],
+        [-5.55,16.93,7.48,0xdf8919],[-11.17,18.63,9.57,0x852631],[-10.35,4.01,7.37,0xa23822],
         [-14.26,3.21,8.1,0xd52f18],[-14.13,8.94,8.55,0xce8e23],[-14.28,16.93,8.25,0xc9421c],
         [-2.37,16.45,8.44,0x9b1816],[-6.14,22.11,8.57,0xbd211b],[-2.39,22.39,8.65,0xea7c18],
         [1.46,3.65,9.39,0xc92916],[6.31,3.3,7.32,0xe0591e],[11.36,2.52,8.28,0xcc311d],
@@ -250,7 +395,7 @@ function grove(w,terrain) {
 // geometry, stretched up where the shallows meet the shoreline.
 function sedge() {
     const positions=[], colors=[], indices=[];
-    for (let i=0;i<9;i++) {
+    for (let i=0;i<7;i++) {
         const a=i*2.4, x=sin(a), z=cos(a), h=.48+.17*sin(i*4.3), k=positions.length/3;
         const bend=.094+.026*i;
         for (const [r,y,b,c] of [[.022,-.097,-1,.21],[.022,-.097,1,.18],
@@ -259,6 +404,18 @@ function sedge() {
             colors.push(c,c,c*.89);
         }
         indices.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4);
+    }
+    // Crossed planes keep the drooping plume readable from both banks.
+    for (const face of [0,1]) {
+        const k=positions.length/3;
+        for(const [x,y,r,c] of [[0,-.03,.006,.32],[.08,.54,.005,1.04],
+            [.15,.69,.019,1.37],[.26,.76,.011,1.67],[.32,.75,.001,1.88]]) {
+            for(const b of [-r,r]) {
+                positions.push(x+b*face,y,.3*x+b*(1-face));
+                colors.push(c*1.62,c*1.18,c*.87);
+            }
+        }
+        for(let j=k;j<k+8;j+=2) indices.push(j,j+1,j+2,j+2,j+1,j+3);
     }
     const tuft=new T.BufferGeometry();
     tuft.setAttribute('position',new T.Float32BufferAttribute(positions,3));
@@ -278,7 +435,15 @@ function understory(w,terrain,roots) {
         position.setXYZ(i,k*x+y*.21,k*Math.sign(y)*abs(y)**.71,z*k);
         uv.setXY(i,.57*x+y*.18,.58*z-y*.31);
     }
+    // Retain the broad fracture planes while rounding their water-worn edges.
+    const radial=stone.attributes.normal.clone(), n=new T.Vector3();
     stone.computeVertexNormals();
+    const normal=stone.attributes.normal;
+    for(let i=0;i<normal.count;i++) {
+        n.fromBufferAttribute(normal,i);
+        normal.setXYZ(i,n.x+.91*radial.getX(i),n.y+.91*radial.getY(i),n.z+.91*radial.getZ(i));
+    }
+    stone.normalizeNormals();
     const obj=new T.Object3D(), tint=new T.Color();
     // Keep the creek and the banks in separate batches. Looking across the
     // lake can then reject the entire understory behind the viewer.
@@ -302,7 +467,7 @@ function understory(w,terrain,roots) {
             return obj.matrix;
         };
     }
-    const rock=batch(stone,w.bankStone(0xaea897),true);
+    const rock=batch(stone,weather(w,w.bankStone(0xaea897)),true);
     const {geo,material}=fern(w);
     const frond=batch(geo,material);
     const tuft=batch(sedge(),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}));
@@ -310,7 +475,7 @@ function understory(w,terrain,roots) {
     function cluster(x,z,r) {
         const y=terrain(x,z);
         const h=r*(.43+rng()*.45);
-        const matrix=rock(x,y-.1*r,z,rng()*.42,PI*rng(),r,h,r*.92,rng()<.4?0x959c6e:0xb8b1a9);
+        const matrix=rock(x,y-.1*r,z,rng()*.42,PI*rng(),r,h,r*.92,rng()<.4?0x9ba08a:0xc3beb6);
         // Shallow stones matter at water level. Fit the rotated rock instead
         // of extending a radius-wide obstacle across the narrow stream.
         bounds.makeEmpty();
@@ -372,24 +537,28 @@ function understory(w,terrain,roots) {
 function leafDrifts(w,ground) {
     const { rng }=w;
     const material=new T.MeshLambertMaterial({map:leaf(false),side:T.DoubleSide,alphaTest:.46});
-    const litter=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-PI/2),material,12600);
+    const blade=new T.PlaneGeometry().rotateX(-PI/2);
+    blade.attributes.position.setY(0,.055);
+    blade.attributes.position.setY(3,.14);
+    blade.computeVertexNormals();
+    const litter=new T.InstancedMesh(blade,material,12600);
     const obj=new T.Object3D(), tint=new T.Color();
-    const colors=[0xb44b28,0xc97c32,0xa7361f,0xd19837,0x883825,0x995125,0x87371f];
+    const colors=[0xb44b28,0xc97c32,0xa7361f,0xd19837,0x883825,0x995125,0x87371f,0x79312b];
     litter.receiveShadow=true;
     let count=0;
     for (let patch=0;patch<360;patch++) {
         const z=2.3+rng()**1.4*34;
         const side=patch%3===0 ? -1 : 1;
-        const x=creek(z)+side*(path(z)+(rng()-.5)*2.84);
+        const x=creek(z)+side*(patch%9===0 ? .97 : path(z)+(rng()-.5)*2.84);
         for (let i=0;i<35;i++) {
             const u=x+(rng()+rng()-1)*1.16, v=z+(rng()+rng()-1)*2.1;
-            const y=ground(u,v), b=.064;
-            const dx=(ground(u+b,v)-ground(u-b,v))/(2*b);
-            const dz=(ground(u,v+b)-ground(u,v-b))/(2*b);
-            if(y<.18 || abs(dx)+abs(dz)>.87) continue;
+            const y=max(0,ground(u,v)), b=.064;
+            const dx=(max(0,ground(u+b,v))-max(0,ground(u-b,v)))/(2*b);
+            const dz=(max(0,ground(u,v+b))-max(0,ground(u,v-b)))/(2*b);
+            if(abs(dx)+abs(dz)>.87) continue;
             obj.position.set(u,y+.006+rng()*.009,v);
             obj.rotation.set(0,rng()*PI*2,0);
-            obj.scale.setScalar(.087+rng()*.106);
+            obj.scale.setScalar(.064+rng()*.091);
             obj.updateMatrix();
             const m=obj.matrix.elements;
             m[1]=m[0]*dx+m[2]*dz;
@@ -405,16 +574,12 @@ function leafDrifts(w,ground) {
 export function kairo(w,terrain) {
     crossings(w);
     jetty(w);
+    flagstones(w,terrain);
     amenities(w,terrain);
     const roots=grove(w,terrain);
     understory(w,terrain,roots);
     const ground=walkingSurface(terrain);
     leafDrifts(w,ground);
     w.indoor=(x,y,z)=>z<-5.1 || z>50 || abs(x)>55 || y>terrain(x,z)+10;
-    const walk=(x,z,at,fov)=>({eye:[x,ground(x,z)+1.58,z],at,fov});
-    return {
-        ground,
-        pier:walk(pierX,-10.2,[17.24,1.48,-26],49),
-        corridor:walk(-3.62,5.2,[-7.13,3.42,14],59)
-    };
+    return ground;
 }

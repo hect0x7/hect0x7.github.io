@@ -10,9 +10,9 @@ const light = [
 // skylight, depth of haze and practical lights tied to the time, not the key.
 const times = ['dawn','noon','dusk'];
 const ambience = {
-    dawn:  { tint:0xfff7f4, haze:1,    lamps:.25 },
+    dawn:  { tint:0xf1f5ff, haze:1,    lamps:.25 },
     noon:  { tint:0xedf5ff, haze:.86,  lamps:0 },
-    dusk:  { tint:0xffe2cd, haze:1.1,  lamps:.7, wash:.12 },
+    dusk:  { tint:0xeee3e0, haze:1.1,  lamps:.7, wash:.12 },
     blue:  { tint:0xb9ceff, haze:1.18, lamps:1 },
     night: { tint:0xe0e9ff, haze:1,    lamps:1, wash:1 }
 };
@@ -21,7 +21,7 @@ const duration = 1.8;
 export function atmosphere(w, renderer) {
     const { scene, spring } = w;
     const sun = w.sun = new T.DirectionalLight();
-    const fill = new T.HemisphereLight(0xfff7f4, spring ? 0x929bb1 : 0x867164);
+    const fill = new T.HemisphereLight(0xfff7f4, spring ? 0x929bb1 : 0x827572);
     sun.castShadow = true;
     scene.add(sun,sun.target,fill);
     const shadow = sun.shadow;

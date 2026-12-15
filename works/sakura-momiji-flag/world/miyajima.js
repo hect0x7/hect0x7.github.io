@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=87';
-import { canopy } from './lakeside-maples.js?v=87';
-import { fern } from './groundcover.js?v=87';
-import { shrine } from './itsukushima.js?v=87';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
+import { canopy } from './lakeside-maples.js?v=89';
+import { fern } from './groundcover.js?v=89';
+import { shrine } from './itsukushima.js?v=89';
 
 const {sin,cos,hypot,max,min,abs,PI,floor}=Math;
 const {smoothstep,lerp}=T.MathUtils;
@@ -350,7 +350,15 @@ export function build(w) {
     woods(w);
     pebbles(w);
     const sea=new T.PlaneGeometry(5500,5500).rotateX(-PI/2);
-    w.mirror(sea,0,0,0,true,null,'sea');
+    const tide=w.mirror(sea,0,0,0,true,null,'sea');
+    tide.material.defines.SHELTERED_TIDE=1;
+    const lens=new T.Vector4();
+    tide.material.uniforms.tideLens={value:lens};
+    tide.onBeforeRender=(renderer,scene,camera)=>{
+        const {width,height}=renderer.domElement;
+        const m=camera.projectionMatrix.elements;
+        lens.set(2/width,2/height,1/m[0],1/m[5]);
+    };
     // Firm sand beneath the tide allows walking up to the individual pillars.
     // Flying always respects the sea surface.
     const ground=(x,z)=>floor(x,z)??quay(x,z)??max(0,w.soil(x,z));

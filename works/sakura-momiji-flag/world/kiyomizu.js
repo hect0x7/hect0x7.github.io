@@ -1,13 +1,13 @@
 import * as T from 'three';
-import { canopy } from './lakeside-maples.js?v=87';
-import { MeshData, roundedLimb, limb, agedBark } from './flora.js?v=87';
-import { fern } from './groundcover.js?v=87';
-import { staticPatches } from './surfaces.js?v=87';
-import { halls } from './kiyomizu-halls.js?v=87';
-import { basin, foothillHaze } from './kyoto-basin.js?v=87';
+import { canopy } from './lakeside-maples.js?v=89';
+import { MeshData, roundedLimb, limb, agedBark } from './flora.js?v=89';
+import { fern } from './groundcover.js?v=89';
+import { staticPatches } from './surfaces.js?v=89';
+import { halls } from './kiyomizu-halls.js?v=89';
+import { basin, foothillHaze } from './kyoto-basin.js?v=89';
 
-import { grade, reserve, pilgrimPaths, valleyPath, valleyLevel } from './kiyomizu-paths.js?v=87';
-import { otowa } from './kiyomizu-otowa.js?v=87';
+import { grade, reserve, pilgrimPaths, valleyPath, valleyLevel } from './kiyomizu-paths.js?v=89';
+import { otowa } from './kiyomizu-otowa.js?v=89';
 
 const {sin,cos,exp,hypot,abs,min,max,floor,PI}=Math;
 const {smoothstep,clamp,lerp}=T.MathUtils;
@@ -205,7 +205,16 @@ function maples(w,soil,deck) {
         if(h<3.4) return;
         const colors=cedar?greens:near&&rng()>.19?scarlet:autumn;
         const detail=near && ((z>26&&x<-34&&x>-46) || (x<13&&x>-20&&z>14&&z<32)) ? 1 : 0;
-        const color=colors[floor(rng()*colors.length)];
+        let color=colors[floor(rng()*colors.length)];
+        // Groups on a sheltered slope turn together. Keep the individual
+        // tree variation, but let the colour follow the folds of the hill.
+        if (!near && !cedar) {
+            const patch=sin(.079*x-.056*z+.092*y)+.53*cos(.17*z+.087*x)+.36*dist;
+            const pigment=new T.Color(color);
+            pigment.lerp(new T.Color(0x91291f),.63*smoothstep(patch,.03,1.15));
+            pigment.lerp(new T.Color(0xcb832e),.55*smoothstep(-patch,.18,1.32));
+            color=pigment.multiplyScalar(.85+.13*dist).getHex();
+        }
         // Leave space for the full crown on both sides of the two galleries.
         const span=(cedar?.38:.59)*h;
         const gap=(cx,cz,a,b)=>hypot(max(0,abs(x-cx)-a),max(0,abs(z-cz)-b));

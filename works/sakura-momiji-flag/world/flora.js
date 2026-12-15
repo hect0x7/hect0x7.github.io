@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { blossomAtlas } from './blossoms.js?v=87';
+import { blossomAtlas } from './blossoms.js?v=89';
 
 const { sin, cos, PI, abs, min, max, floor } = Math;
 const { Vector3, Color, Matrix4 } = T;
@@ -112,6 +112,7 @@ function foliageMaterial(w, atlas, distant) {
             if (sprayView < ${distant ? '.278' : '.416'}) discard;
             float facing = smoothstep(${distant ? '.18,.58' : '.31,.73'},sprayView);
             vec4 tex = texture2D(map,vMapUv,${w.spring && !distant ? '-.9' : '-.55'});
+            if (tex.a*(.08+.92*facing)<.24) discard;
             vec3 pigment = tex.rgb / max(tex.a,.01);
             // Alpha densities are integrated by the mip chain. A fine branch pattern
             // breaks up distant silhouettes where a pixel spans several blossoms.
@@ -126,7 +127,7 @@ function foliageMaterial(w, atlas, distant) {
                 }
             ` : `
                 vec2 detailUV = vec2(.5,.5) + fract(vMapUv*5.7)*.5;
-                float speckle = texture2D(map,detailUV,-1.2).a;
+                float speckle = textureGrad(map,detailUV,dx*1.24,dy*1.24).a;
             `}
             // Taper the last few texels of each atlas cell to a broken outline.
             vec2 rim=min(fract(2.*vMapUv),1.-fract(2.*vMapUv));
@@ -144,13 +145,13 @@ function foliageMaterial(w, atlas, distant) {
                 .replace('#include <opaque_fragment>', `
                     outgoingLight += diffuseColor.rgb * (vec3(.082,.095,.123)
                         + tipLight * sunlight * vec3(1.2,.94,.75));
-                    ${w.spring ? `outgoingLight += diffuseColor.rgb*vec3(.091,.117,.114);` : `
+                    ${w.spring ? `outgoingLight += diffuseColor.rgb*vec3(.087,.111,.114);` : `
                         float crimson = max(0.,outgoingLight.r - outgoingLight.g * 1.65);
                         float glow = smoothstep(.01,.24,outgoingLight.g);
                         float leafGreen=max(0.,outgoingLight.g-outgoingLight.r*.75);
-                        outgoingLight *= vec3(1.70,1.85,.86);
+                        outgoingLight *= vec3(1.64,1.76,.94);
                         outgoingLight += ${w.night?'vec3(.02,.055,.024)':'vec3(.02,.116,.146)'}*crimson;
-                        outgoingLight.g += .009*glow+.52*leafGreen;
+                        outgoingLight.g += .009*glow+.32*leafGreen;
                         ${w.deepAutumn ? `
                             // Keep the sunlit tips vermilion even in the crowns
                             // above the ravine where very little sky is occluded.
@@ -756,6 +757,7 @@ function closeShoots(w) {
 function agedBark(w) {
     const mat = w.mat('bark',0x99816e,1,1.23);
     mat.emissive.set(0x181712);
+    mat.roughnessMap = null;
     mat.normalScale.set(1.32,1.32);
     mat.vertexColors = true;
     const patina = w.texture('moss',1,1,true);
@@ -782,6 +784,9 @@ function agedBark(w) {
             diffuseColor.rgb *= .71+.44*rough;
             diffuseColor.rgb = mix(diffuseColor.rgb,stain*vec3(.24,.238,.188),.65*patina);
             diffuseColor.rgb = mix(diffuseColor.rgb,stain*vec3(.13,.148,.068),.68*moss);
+        `).replace('#include <roughnessmap_fragment>',`
+            // The dark fissures of a root scatter light even when damp.
+            float roughnessFactor=.82+.14*rough-.09*dampness;
         `);
         if (w.night) {
             shader.uniforms.night=w.night;
@@ -816,7 +821,7 @@ function barkDetail(data) {
     }
     g.computeBoundingSphere();
     return {g,update(camera) {
-        const minWidth=g.boundingSphere.distanceToPoint(camera.position)*.00076/camera.projectionMatrix.elements[5];
+        const minWidth=g.boundingSphere.distanceToPoint(camera.position)*.0011/camera.projectionMatrix.elements[5];
         let lo=0,hi=branches.length;
         while(lo<hi) {
             const mid=(lo+hi)>>1;
@@ -833,10 +838,9 @@ export function forest(w) {
     const texture = new T.Texture();
     w.foliageAtlas = texture;
     texture.premultiplyAlpha = true;
-    // Grazing shoots are already culled by sprayView. Four taps cover the
-    // remaining oblique angles without over-sampling the whole valley.
-    texture.anisotropy = w.spring ? 4 : 2;
-    const url = new URL('../assets/trees/' + (w.spring ? 'sakura':'maple') + '.webp?v=87',import.meta.url);
+    // Oblique sprays have already faded before a greater aspect is needed.
+    texture.anisotropy = 2;
+    const url = new URL('../assets/trees/' + (w.spring ? 'sakura':'maple') + '.webp?v=89',import.meta.url);
     w.load(new T.TextureLoader().loadAsync(url.href).then(atlas => {
         if (w.signal.aborted) return;
         texture.image = w.spring ? blossomAtlas(atlas.image) : atlas.image;
@@ -932,7 +936,7 @@ export function forest(w) {
             close.update(camera.position);
             for (const detail of details) detail.update(camera);
             for(const { layer,trees,trunks,leaves } of layers) {
-                let count = 0, visible = 0;
+                let count = 0, visible = 0, stems = 0;
                 for (const t of trees) {
                     // Reflected views can see beyond the eye frustum in the garden.
                     bounds.center.copy(t.center);
@@ -950,7 +954,10 @@ export function forest(w) {
                         bounds.center.y=y;
                     }
                     const d2 = bounds.center.distanceToSquared(camera.position);
-                    trunks.setMatrixAt(visible,t.matrix);
+                    // The thinnest trunks behind a ridge project to less than
+                    // half a pixel. Keep their crowns and avoid twig sparkle.
+                    if (d2<1600*t.h*t.h*camera.projectionMatrix.elements[5]**2)
+                        trunks.setMatrixAt(stems++,t.matrix);
                     leaves.setMatrixAt(visible,t.matrix);
                     leaves.setColorAt(visible++,t.tint);
                     if (d2 > 58*t.h*t.h || count === layer.instanceMatrix.count) continue;
@@ -958,11 +965,18 @@ export function forest(w) {
                     layer.setColorAt(count++,t.tint);
                 }
                 layer.count = count;
-                trunks.count = visible;
+                trunks.count = stems;
                 leaves.count = visible;
                 for(const mesh of [layer,trunks,leaves]) {
+                    if (!mesh.count) continue;
+                    mesh.instanceMatrix.clearUpdateRanges();
+                    mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
                     mesh.instanceMatrix.needsUpdate = true;
-                    if(mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+                    if(mesh.instanceColor) {
+                        mesh.instanceColor.clearUpdateRanges();
+                        mesh.instanceColor.addUpdateRange(0,mesh.count*3);
+                        mesh.instanceColor.needsUpdate = true;
+                    }
                 }
             }
         };

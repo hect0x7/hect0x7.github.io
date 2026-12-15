@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { southLevel } from './kiyomizu-paths.js?v=87';
+import { southLevel } from './kiyomizu-paths.js?v=89';
 
 const {abs, min, max, ceil, round, hypot} = Math;
 const {lerp} = T.MathUtils;

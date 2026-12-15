@@ -1,12 +1,12 @@
 import * as T from 'three';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=87';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
 
 const { sin, cos, PI, abs } = Math;
 const { Vector3, Color } = T;
 
 // Serrated lobes, ribs and petiole share one small cutout. Its base is the
 // attachment to the twig. The two sides of the blade fold down independently.
-function mapleBlade() {
+function mapleBlade(shore) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
     const c = canvas.getContext('2d');
@@ -22,7 +22,7 @@ function mapleBlade() {
         c.save();
         c.rotate(lobe*.682+.035*sin(lobe*4));
         const scale = 1-.048*lobe*lobe;
-        c.scale(.64*scale,scale);
+        c.scale((shore ? .56 : .64)*scale,scale);
         for (const side of [-1,1]) {
             c.save();
             c.scale(side,1);
@@ -54,6 +54,21 @@ function mapleBlade() {
         c.beginPath(); c.moveTo(0,0); c.lineTo(0,-126); c.stroke();
         c.restore();
     }
+    if(shore) {
+        // Flecks and senescent patches belong to the blade, not the screen.
+        // They disappear with its finer veins in the first few mip levels.
+        c.globalCompositeOperation='source-atop';
+        for(const [tint,r] of [['#81250f5e',1.9],['#faad5944',4.6]]) {
+            c.fillStyle=tint;
+            c.beginPath();
+            for(let i=1;i<=130;i++) {
+                const x=123*sin(72.13*i+r), y=117*cos(23.41*i)-39;
+                c.moveTo(x+r,y);
+                c.arc(x,y,r*(.6+.4*sin(i*34)),0,2*PI);
+            }
+            c.fill();
+        }
+    }
     const map = new T.CanvasTexture(canvas);
     map.colorSpace=T.SRGBColorSpace;
     const blade = new T.PlaneGeometry(1,1,2,1);
@@ -66,9 +81,22 @@ function mapleBlade() {
     return {map,blade};
 }
 
-export function canopy(w, leaves) {
-    const {map,blade} = mapleBlade();
+export function canopy(w, leaves, shore=false) {
+    const {map,blade} = mapleBlade(shore);
+    if(shore) {
+        // Once the central fold is smaller than a pixel, draw the same
+        // outline, pigment and wind with two triangles instead of four.
+        const folded=Array.from(blade.index.array);
+        blade.setIndex([...folded,0,3,2,3,5,2]);
+        blade.setDrawRange(0,folded.length);
+        const center=new T.Vector3(0,3.6,-2.5);
+        w.frameDetail=camera=>{
+            const far=camera.position.distanceTo(center)>18*camera.projectionMatrix.elements[5];
+            blade.setDrawRange(far?folded.length:0,far?6:folded.length);
+        };
+    }
     const material = new T.MeshLambertMaterial({map,alphaTest:.42,side:T.DoubleSide});
+    if(shore) material.defines={...material.defines,SHORE_MAPLE:1};
     material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms,{ breeze:w.clock, sunDir:w.sunDir, sunlight:w.sunColor });
         shader.vertexShader = `
@@ -81,7 +109,15 @@ export function canopy(w, leaves) {
             float t=breeze*1.53+dot(p,vec3(2.37,1.64,.81));
             transformed.z+=position.y*position.y*(.067*sin(t)+.038*sin(t*2.17+p.x*23.));
             vec3 n=normalize(mat3(instanceMatrix)*normal);
-            transmitted=pow(abs(dot(n,sunDir)),2.)*smoothstep(.07,.85,position.y);
+            #ifdef SHORE_MAPLE
+                // Thin, backlit tips pass the most light. The petiole and
+                // near-horizontal surfaces receive a softer sky bounce.
+                float forward=max(0.,dot(normalize(p-cameraPosition),sunDir));
+                float wrap=.26+.74*abs(dot(n,sunDir));
+                transmitted=wrap*(.52+.77*forward*forward)*smoothstep(.04,.93,position.y);
+            #else
+                transmitted=pow(abs(dot(n,sunDir)),2.)*smoothstep(.07,.85,position.y);
+            #endif
         `);
         shader.fragmentShader = `
             uniform vec3 sunlight;
@@ -89,8 +125,14 @@ export function canopy(w, leaves) {
         `+shader.fragmentShader.replace('#include <opaque_fragment>',`
             float d=length(vViewPosition);
             if (d < .39 && smoothstep(.19,.39,d)<fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))) discard;
-            outgoingLight+=diffuseColor.rgb*sunlight*(.055+1.22*transmitted);
-            outgoingLight.g+=.036*outgoingLight.r;
+            #ifdef SHORE_MAPLE
+                outgoingLight+=diffuseColor.rgb*sunlight*(vec3(.036,.047,.068)
+                    +vec3(1.15,1.55,.83)*transmitted);
+                outgoingLight.gb+=outgoingLight.r*vec2(.018+.055*transmitted,.012);
+            #else
+                outgoingLight+=diffuseColor.rgb*sunlight*(.055+1.22*transmitted);
+                outgoingLight.g+=.036*outgoingLight.r;
+            #endif
             #include <opaque_fragment>
         `);
     };
@@ -115,9 +157,9 @@ export function canopy(w, leaves) {
     }
 }
 
-const vermilion=[0xbd1a0a,0xcb3107,0x9d0d0b,0xf84d05,0xe76b08,0x9b0e0c,0xdd220d];
-const amber=[0xf98d04,0xffbe11,0xec8703,0xf5a606,0xd66d01,0xffb607];
-const copper=[0xa53804,0xba4205,0xf5940c,0xffa502,0xfb6205,0x972406];
+const vermilion=[0xae160b,0xc43310,0x870d19,0xe7440c,0xd36310,0x82162b,0xd22111];
+const amber=[0xf98d04,0xffbb15,0xec8711,0xf2a211,0xcd6d11,0xf9b416];
+const copper=[0x9f3810,0xb24311,0xe28c15,0xf4a006,0xe66b0f,0x872415];
 
 // The two old shoreline maples grow out over the lake. Each fork carries
 // opposite pairs of leaves, with progressively shorter shoots near the tip.
@@ -144,11 +186,14 @@ export function frameMaples(w) {
                 d.normalize();
                 pivot.position.copy(along);
                 pivot.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,d);
-                pivot.rotateY(random(-PI,PI));
-                pivot.scale.setScalar(random(.049,.083)*scale);
+                // Leaves fan towards the sky around the petiole, then turn
+                // independently with the changing azimuth of the twig.
+                pivot.rotateY(Math.atan2(-d.x,-d.z)+random(-1.29,1.29));
+                const length=random(.047,.093)*scale;
+                pivot.scale.set(length*(.93+.12*sin(spin+2*i)),length,length*(1+.36*sign));
                 pivot.updateMatrix();
-                const tint=color.clone().multiplyScalar(light*random(.51,1.42)*(.75+.49*f));
-                tint.g*=random(.57,1.45);
+                const tint=color.clone().multiplyScalar(light*random(.55,1.29)*(.63+.65*f));
+                tint.g*=random(.63,1.34);
                 leaves.push([pivot.matrix.clone(),tint]);
             }
         }
@@ -173,18 +218,18 @@ export function frameMaples(w) {
         const points=[start];
         for(let i=1;i<6;i++) {
             const p=start.clone().lerp(tip,i/6);
-            p.y-=sin(PI*i/6)*random(.01,.09)*span;
+            p.y-=sin(PI*i/6)*random(.012,.1)*span;
             p.z+=random(-.047,.047)*span;
             points.push(p);
         }
         points.push(tip);
-        const width=.008+span*.007;
-        roundedLimb(wood,points,[1,.84,.77,.53,.39,.25,.061].map(k=>width*k),6);
+        const width=.01+span*.0085;
+        roundedLimb(wood,points,[1,1.07,.78,.51,.37,.21,.05].map(k=>width*k),6);
         // The upper south-facing crown is exposed to direct morning sun.
         // On the lower, sheltered limbs a little of the transmitted light
         // survives, especially on the outermost leaf pairs.
         const exposed=.23*T.MathUtils.smoothstep(tip.y,3.3,4.4);
-        const light=random(.71,1.28)*(palette===amber ? .55 : 1.28+exposed);
+        const light=random(.72,1.25)*(palette===amber ? .88 : 1.28+exposed);
         const path=new T.CatmullRomCurve3(points);
         for(let i=0;i<clusters;i++) {
             // Match the three subdivisions of each segment in roundedLimb.
@@ -193,8 +238,8 @@ export function frameMaples(w) {
             const p=path.getPoint(j/18).lerp(path.getPoint((j+1)/18),t-j);
             const q=p.clone().lerp(tip,random(.13,.28));
             const reach=(1.24-u)*size;
-            q.y+=random(-.22,.27)*reach;
-            q.z+=(i%2===0?1:-1)*random(.16,.42)*reach;
+            q.y+=random(-.26,.32)*reach;
+            q.z+=(i%2===0?1:-1)*random(.18,.47)*reach;
             q.x+=random(-.12,.12)*reach;
             // The terminal spray continues along the main branch. The other
             // sprays fork laterally, fanning out to catch the light.
@@ -209,8 +254,8 @@ export function frameMaples(w) {
         const root=new Vector3(x,y,z);
         const spine=[new Vector3(x,y-.6,z),root,new Vector3(x-.08*side,y+.53,z+.04),
             new Vector3(x-.21*side,2.31,z-.04),new Vector3(x-.15*side,2.98,z-.24),
-            new Vector3(x-.41*side,3.58,z-.18),new Vector3(x-.31*side,4.28,z-.28),
-            new Vector3(x-.12*side,4.88,z-.18)];
+            new Vector3(x-.41*side+.12,3.58,z-.18),new Vector3(x-.31*side+.075,4.28,z-.28),
+            new Vector3(x-.12*side-.23,4.88,z-.18*side)];
         trunks.push(spine);
         roundedLimb(wood,spine,[.25,.228,.167,.149,.123,.095,.063,.034],13);
         for(let i=1;i<spine.length;i++) {
@@ -240,9 +285,9 @@ export function frameMaples(w) {
             bough(spine[3],[-.34,2.57,-3.32],amber);
         } else {
             bough(spine[5],[.56,4.38,-2.06]);
-            bough(spine[6],[.47,4.31,-3.28],vermilion,.87);
-            bough(spine[6],[.68,4.02,-3.58],vermilion,.88);
-            bough(spine[5],[1.1,3.77,-3.22]);
+            bough(spine[7],[.53,4.15,-3.28],vermilion,1.05);
+            bough(spine[7],[.71,3.99,-3.58],vermilion,.88);
+            bough(spine[6],[1.17,3.84,-3.22]);
             bough(spine[5],[.76,3.55,-3.51]);
             bough(spine[4],[.59,3.29,-3.46]);
             bough(spine[4],[.65,3.13,-3.24]);
@@ -265,8 +310,8 @@ export function frameMaples(w) {
             bough(spine[3],[-.83,2.75,-3.47],amber,1.28);
             bough(spine[3],[-.23,2.43,-3.71],amber,1.28);
         } else {
-            bough(spine[6],[.56,4.57,-4.03],copper);
-            bough(spine[6],[1.22,4.51,-3.38],vermilion);
+            bough(spine[6],[.68,4.39,-4.03],copper);
+            bough(spine[6],[1.07,4.53,-3.38],vermilion);
             bough(spine[4],[1.32,3.57,-3.28],vermilion);
             bough(spine[4],[.93,3.31,-3.96],vermilion);
             bough(spine[3],[1.12,2.74,-3.91],copper);
@@ -282,5 +327,5 @@ export function frameMaples(w) {
     bough(east[3],[.81,2.71,-3.14],vermilion,1.25);
     bough(east[3],[1.12,3.01,-3.76],copper,1.17);
     w.mesh(wood.geometry(),agedBark(w));
-    canopy(w,leaves);
+    canopy(w,leaves,true);
 }

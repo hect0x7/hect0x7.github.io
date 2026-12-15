@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=87';
-import { fern } from './groundcover.js?v=87';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
+import { fern } from './groundcover.js?v=89';
 
 const { PI, sin, cos, abs, min, max, floor } = Math;
 const V = T.Vector3;

@@ -1,5 +1,5 @@
-import { createSoundscape } from './world/soundscape.js?v=87';
-import { savePostcard } from './world/postcard.js?v=87';
+import { createSoundscape } from './world/soundscape.js?v=89';
+import { savePostcard } from './world/postcard.js?v=89';
 
 // The photo stays in the story. All walks share one WebGL context.
 const places = {
@@ -381,7 +381,7 @@ function syncStory(open) {
     document.dispatchEvent(new CustomEvent('world-visibility',{detail:{open,panel}}));
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const engine=()=>import('./world/engine.js?v=87');
+const engine=()=>import('./world/engine.js?v=89');
 const prefetch=()=>engine().catch(()=>{});
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 const finished=animations=>Promise.allSettled(animations.map(a=>a.finished));

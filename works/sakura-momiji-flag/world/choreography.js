@@ -1,6 +1,5 @@
 import { CatmullRomCurve3, Vector3, MathUtils } from 'three';
 
-const hold=1.7, flight=3.1, beat=hold+flight;
 const {lerp,clamp}=MathUtils;
 const {sin,cos,atan2,PI}=Math;
 
@@ -44,10 +43,10 @@ const bridges={
         [[-20,69,119],[.6,43,104]]
     ],
     kawaguchi:[
-        [[6,4.21,.2],[15.8,3.6,-.24],[18.28,2.91,-4]],
-        [[18,3.79,-2],[11,4.42,.52],[-.6,4.06,.34]],
-        [[-3.71,3.81,15],[-4.12,12,22],[-25,65,68]],
-        [[-9,72,83],[1.2,29,26],[.31,10,.1]]
+        [[.03,3.43,-2.75],[.15,3.27,-4.38],[1.31,2.61,-6.09],[6.4,1.68,-7.58],[10.67,1.36,-8.18]],
+        [[9.32,1.45,-13.7],[-2.42,2.42,-11.92],[-7.5,3.62,-5.4],[-8,3.95,1],[-7.53,2.47,8],[-8,4.09,14]],
+        [[-9.44,4.26,22.94],[-10.4,8.82,28.95],[-13.55,15.12,32],[-31,24,40]],
+        [[-26,38,38],[-6,29,18],[-.59,15.4,.7],[-.61,6.49,-1.25]]
     ],
     kiyomizu:[
         [[-38,24.5,35.4],[-18,25.2,30.5],[1.5,22.7,24.8],[7.2,19.4,20.5]],
@@ -92,7 +91,18 @@ function ease(t) {
 }
 
 export function createTour(name,views) {
+    // Give the lake a longer take. The lens slips through the opening
+    // between the two low branches, skims the jetty, then tracks backwards
+    // over both bridges. Keep the mountain on the same side of the axis.
+    const lake=name==='kawaguchi';
+    const hold=lake ? 2.1 : 1.7, flight=lake ? 5.4 : 3.1, beat=hold+flight;
     const eyes=views.map(v=>new Vector3(...v.eye));
+    const moves=[
+        {slide:[.02,-.015,-1.36], pan:.028, tilt:.026, widen:1.4},
+        {slide:[.57,-.11,-1.87], pan:.68, tilt:.084, widen:12},
+        {slide:[-.4,.5,1.8], pan:.047, tilt:.166, widen:4},
+        {slide:[-1.4,1.06,3.25], pan:-.036, tilt:.083, widen:4}
+    ];
     const stage=views.map(({at},i)=>{
         const eye=eyes[i], dir=new Vector3(...at).sub(eye);
         // Keep the garden's short overhead shot as gentle as the mountain
@@ -101,6 +111,7 @@ export function createTour(name,views) {
         dir.normalize();
         const right=new Vector3(-dir.z,0,dir.x).normalize();
         const end=eye.clone().addScaledVector(dir,push).addScaledVector(right,push*.56);
+        if(lake) end.fromArray(moves[i].slide).add(eye);
         const via=bridges[name][i].map(p=>new Vector3(...p));
         const rail=new CatmullRomCurve3([end,...via,eyes[(i+1)%4]]);
         rail.arcLengthDivisions=512;
@@ -155,7 +166,8 @@ export function createTour(name,views) {
             const {end,rail}=stage[i];
             const time=u*duration-i*beat;
             const drift=.5-.5*cos(PI*clamp(time/hold,0,1));
-            const t=ease(clamp((time-hold)/flight,0,1));
+            const phase=clamp((time-hold)/flight,0,1);
+            const t=ease(phase);
             if (time<=hold) eye.lerpVectors(eyes[i],end,drift);
             else rail.getPointAt(t,eye);
             // Pan on the short arc about the horizon. Interpolating world
@@ -169,12 +181,21 @@ export function createTour(name,views) {
             // On the garden descent look back towards the veranda, away
             // from the maple on the opposite bank. Both arcs are near 180°.
             const turn=atan2(sin(delta),cos(delta));
-            const pan=yaw+t*(name==='rurikoin' && i===3 && turn>0 ? turn-2*PI : turn);
+            let pan=yaw+t*(name==='rurikoin' && i===3 && turn>0 ? turn-2*PI : turn);
             const arc=4*t*(1-t);
-            const tilt=lerp(pitch,Math.asin(finish.y),t)-arc*(i>=2?.21:.064);
+            let tilt=lerp(pitch,Math.asin(finish.y),t);
+            if (lake) {
+                // Follow the bank on the return. Open the lens for nearby
+                // masonry, then level the horizon before revealing Fuji.
+                // Time the long pan independently of distance, so the
+                // rail and the pan do not both peak as we reach the creek.
+                const sweep=phase+.12*sin(PI*phase);
+                pan+=moves[i].pan*(i===1 ? sin(PI*sweep)**2 : arc);
+                tilt-=arc*moves[i].tilt;
+            } else tilt-=arc*(i>=2?.21:.064);
             target.set(-sin(pan)*cos(tilt),sin(tilt),-cos(pan)*cos(tilt)).add(eye);
             const lift=narrow ? views[0].portraitLift??(spring?8:0) : 0;
-            return lerp(a.fov+(!i?lift:0)-.72*drift,b.fov+(!j?lift:0),t)+arc*3;
+            return lerp(a.fov+(!i?lift:0)-.72*drift,b.fov+(!j?lift:0),t)+arc*(lake ? moves[i].widen : 3);
         }
     };
 }

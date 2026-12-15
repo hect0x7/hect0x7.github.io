@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { fern } from './groundcover.js?v=87';
-import { scarlet, hillsides } from './hozu-forest.js?v=87';
-import { river } from './hozu-river.js?v=87';
+import { fern } from './groundcover.js?v=89';
+import { scarlet, hillsides } from './hozu-forest.js?v=89';
+import { river } from './hozu-river.js?v=89';
 
 const { abs, min, max, sin, cos, floor } = Math;
 const { smoothstep, lerp, clamp } = T.MathUtils;

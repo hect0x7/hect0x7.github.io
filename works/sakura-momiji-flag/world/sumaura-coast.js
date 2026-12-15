@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { staticPatches } from './surfaces.js?v=87';
+import { staticPatches } from './surfaces.js?v=89';
 
 const {cos,sin,PI,max,min,abs,floor,SQRT1_2:k}=Math;
 const {lerp}=T.MathUtils;
@@ -28,6 +28,18 @@ function assembly(w) {
 export function railway(w,{box,block,point,us,bends}) {
     const iron=new T.MeshLambertMaterial({color:0x403c3b});
     const ties=w.mat('wood',0x725d51);
+    // A catenary wire is just 38 mm across. Let its coverage (and the
+    // sleepers') settle into the ballast before it becomes a row of dots.
+    for(const material of [iron,ties]) {
+        material.transparent=true;
+        material.onBeforeCompile=shader=>{
+            shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+                diffuseColor.a*=1.-smoothstep(34.,164.,length(vViewPosition));
+                if(diffuseColor.a<.002) discard;
+                #include <opaque_fragment>
+            `);
+        };
+    }
     const line=-101;
     // Sweep a single raised cross section along the same vertices as the
     // beach. The carriageway, ballast and rails all bend into town together.
@@ -47,25 +59,41 @@ export function railway(w,{box,block,point,us,bends}) {
         });
     }
     roadway.computeVertexNormals();
-    const road=new T.MeshLambertMaterial({map:w.texture('stone',1,1,true),polygonOffset:true,polygonOffsetUnits:-1});
+    const road=new T.MeshLambertMaterial({map:w.texture('stone',1,1,true)});
     road.onBeforeCompile=shader=>{
-        // Paint lane markings in road coordinates, so there is no second
-        // surface to shimmer against the asphalt at the far end of the bay.
+        // Fold the rail heads into the same continuous bed as the distant
+        // tracks. Otherwise even a filtered map flashes on the narrow bevel.
+        shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
+            #include <beginnormal_vertex>
+            float aerial=smoothstep(48.,185.,distance(cameraPosition,position));
+            objectNormal=mix(objectNormal,vec3(0.,1.,0.),aerial);
+        `).replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            transformed.y-=aerial*max(0.,position.y-4.975);
+        `);
+        // Filter the dash length as well as its width. Blend to a mean
+        // reflectance once multiple stripes fall inside a pixel.
         shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
             vec2 p=vMapUv;
-            float gap=abs(p.y+107.33);
             vec2 footprint=max(fwidth(p),vec2(.003));
-            float stripe=abs(gap-3.42);
-            float dashes=abs(fract(p.x*.2)-.5);
-            if(dashes<.32 && footprint.x<3.)stripe=min(stripe,gap);
-            float paint=1.-smoothstep(.065,.065+footprint.y,stripe);
+            float gap=abs(p.y+107.33);
+            float h=min(.16,.1*footprint.x);
+            float dash=1.-smoothstep(.32-h,.32+h,abs(fract(p.x*.2)-.5));
+            dash=mix(dash,.64,smoothstep(.78,2.2,footprint.x));
+            float line=1.-smoothstep(.04,.09+footprint.y,abs(gap-3.42));
+            float median=1.-smoothstep(.04,.09+footprint.y,gap);
+            float paint=max(line,median*dash)*.13/(.13+footprint.y);
+            float aerial=smoothstep(45.,186.,length(vViewPosition));
             vec3 surface=texture2D(map,p*.347).rgb;
             vec3 rock=vec3(.13,.134,.14)*(.69+surface);
-            if(p.y> -103.4){
-                rock*=.71+.44*surface;
-                if(abs(abs(p.y+101.)-.693)<.061)rock=vec3(.052,.047,.04);
-            }else rock=mix(rock,vec3(.83,.81,.73),paint*.13/(.13+footprint.y));
-            diffuseColor.rgb*=rock;
+            float heads=1.-smoothstep(.04,.08+footprint.y,abs(abs(p.y+101.)-.693));
+            vec3 ballast=rock*vec3(.78,.71,.63)*(.72+.42*surface);
+            ballast=mix(ballast,vec3(.038,.035,.031),heads*.16/(.16+footprint.y));
+            vec3 tar=mix(rock,vec3(.72,.71,.66),paint*(1.-.31*aerial));
+            float shoulder=1.-smoothstep(-110.87,-109.21,p.y);
+            tar=mix(tar,vec3(.224,.21,.18),shoulder*(.57+.43*aerial));
+            float boundary=clamp(footprint.y,.08,1.32);
+            diffuseColor.rgb*=mix(tar,ballast,smoothstep(-103.4-boundary,-103.4+boundary,p.y));
         `);
     };
     w.mesh(roadway,road,false,true);
@@ -128,6 +156,49 @@ export function railway(w,{box,block,point,us,bends}) {
     return time=>cars.position.set(...point(-46+142*sin(time*.069),line,5.222));
 }
 
+function haulRopes(w,path,yaw) {
+    const radius=.028, sides=12;
+    const points=Array.from({length:57},(_,i)=>new T.Vector3(...path(lerp(-71,63,i/56))));
+    const tube=new T.TubeGeometry(new T.CatmullRomCurve3(points),56,radius,sides);
+    const axes=new Float32Array(tube.attributes.position.count*3);
+    tube.tangents.forEach((axis,i)=>{
+        for(let j=0;j<=sides;j++)axis.toArray(axes,3*(i*(sides+1)+j));
+    });
+    tube.setAttribute('ropeAxis',new T.BufferAttribute(axes,3));
+    const wire=new T.MeshLambertMaterial({color:0x292b2d,transparent:true,depthWrite:false});
+    const viewport=new T.Vector4(),pixel={value:0};
+    // The reflection has its own cropped projection and viewport. Measure
+    // pixel size per pass, including when the adaptive resolution changes.
+    wire.onBeforeRender=renderer=>{pixel.value=2/renderer.getCurrentViewport(viewport).w;};
+    wire.onBeforeCompile=shader=>{
+        shader.uniforms.ropePixel=pixel;
+        const common=`varying float acrossRope; const float ropeRadius=${radius};\n`;
+        shader.vertexShader=common+'uniform float ropePixel; attribute vec3 ropeAxis;\n'+
+            shader.vertexShader.replace('#include <begin_vertex>',`
+                #include <begin_vertex>
+                vec3 center=(modelViewMatrix*vec4(position-normal*ropeRadius,1.)).xyz;
+                vec3 lateral=cross(center,mat3(modelViewMatrix)*ropeAxis);
+                lateral/=max(1e-6,length(lateral));
+                float margin=1.2*max(0.,-center.z)*ropePixel/projectionMatrix[1][1];
+                transformed+=normal*margin;
+                acrossRope=dot(lateral,mat3(modelViewMatrix)*normal)*(ropeRadius+margin);
+            `);
+        // Only expand the raster footprint. Integrating between the two
+        // true edges preserves the energy of a fraction-of-a-pixel cable.
+        shader.fragmentShader=common+shader.fragmentShader.replace('#include <opaque_fragment>',`
+            float span=max(1e-6,length(vec2(dFdx(acrossRope),dFdy(acrossRope))))*.88;
+            diffuseColor.a*=smoothstep(-span,span,acrossRope+ropeRadius)
+                           -smoothstep(-span,span,acrossRope-ropeRadius);
+            #include <opaque_fragment>
+        `);
+    };
+    for(const side of [-.53,.53]) {
+        const rope=w.mesh(tube,wire);
+        rope.position.set(side*sin(yaw),0,side*cos(yaw));
+        rope.renderOrder=1;
+    }
+}
+
 export function ropeway(w,{sample}) {
     const steel=new T.MeshLambertMaterial({color:0x292b2d});
     const concrete=w.mat('stone',0xc2bfbd);
@@ -137,12 +208,12 @@ export function ropeway(w,{sample}) {
     const yaw=-Math.atan(.43), slope=Math.atan(.48*cos(yaw));
     const path=(x,offset=0)=>[x+offset*sin(yaw),
         52.39+.48*(x-14)+.00019*max(0,abs(x-14)-21)**2,-62+.43*(x-14)+offset*cos(yaw)];
+    haulRopes(w,path,yaw);
     for(const sign of [-1,1]) {
         let prev;
         for(let n=0;n<=56;n++) {
             const p=path(lerp(-71,63,n/56),sign*.53);
             if(prev) {
-                w.beam(steel,prev,p,.028,.028,6);
                 for(let i=0;i<12;i++) {
                     const u=(i+.5)/12, y=lerp(prev[1],p[1],u);
                     w.block(lerp(prev[0],p[0],u),lerp(prev[2],p[2],u),.25,.15,y-.08,y+.08);
@@ -375,6 +446,7 @@ export function strait(w,land) {
         .replace('vec3(.012,.053,.063)+.071*zenith+.051*horizon','vec3(.001,.122,.191)+.19*zenith')
         .replace('.31+.45*grazing','.21+.085*grazing')
         .replace('.26*offshore','.71*offshore')
+        .replace('2.2*pow(sun,2260.)','mix(2.2,.38,offshore)*pow(sun,mix(2260.,390.,offshore))')
         .replace('water = mix(water,horizon,smoothstep(1050.,2380.,range));',`
             vec3 haze=(.87*horizon/vec3(.72,.78,.93)-vec3(.51,.58,.68)*.163)/.837;
             water=mix(water,haze,smoothstep(1040.,3130.,range));`)

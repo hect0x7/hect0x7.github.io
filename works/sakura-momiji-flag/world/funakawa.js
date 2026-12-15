@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { flowerBeds } from './tulips.js?v=87';
-import { tateyama } from './tateyama.js?v=87';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=87';
-import { gardens } from './cherry-avenue.js?v=87';
+import { flowerBeds } from './tulips.js?v=89';
+import { tateyama } from './tateyama.js?v=89';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
+import { gardens } from './cherry-avenue.js?v=89';
 
 const { sin, cos, abs, min, max, PI, floor } = Math;
 const { lerp, smoothstep } = T.MathUtils;
@@ -64,9 +64,12 @@ function valley(w) {
                 lot.x+=.35*sin(floor(lot.y)*45.);
                 vec2 edge=.5-abs(fract(lot)-.5);
                 float crop=texture2D(grain,floor(lot)*.137).g;
-                vec3 stubble=mix(vec3(.16,.21,.06),vec3(.65,.46,.22),smoothstep(.28,.74,crop));
-                float furrow=smoothstep(.003,.032,min(edge.x,edge.y));
-                farm=mix(dirt*.69,stubble*(.34+b)*(.86+.34*n),furrow);
+                vec3 stubble=mix(vec3(.114,.162,.053),vec3(.48,.346,.145),smoothstep(.28,.74,crop));
+                float furrow=smoothstep(.003,.032,min(edge.x,edge.y)+.017*drift.y);
+                // Subtle pools of retained moisture break up repeating plots.
+                float wet=smoothstep(.35,.74,.41*crop+.59*texture2D(grain,p*.006+.053*drift).g);
+                vec3 blades=mix(b,a,.39)*(.82+.29*n);
+                farm=mix(dirt*.57,stubble*(.33+blades)*mix(vec3(1.),vec3(.59,.76,.93),wet),furrow);
                 float lots=smoothstep(0.,13.,max(max(z-46.,-z-24.),abs(x+10.)-113.));
                 float bank=smoothstep(-10.8,-9.7,z+drift.y)*(1.-smoothstep(-7.25,-6.8,z));
                 vec3 rock=texture2D(stone,p*vec2(.43,.67)+drift*.11).rgb;
@@ -101,6 +104,7 @@ function valley(w) {
     for(let i=0;i<=n;i++) for(let j=0;j<2;j++)
         stream.attributes.position.setXYZ(i+j*(n+1),xs[i],0,bend(xs[i])+j*16-7.5);
     const water=w.mirror(stream,0,river,0,true,null,'funakawa');
+    water.material.defines.SHORE=1;
     water.material.fragmentShader=water.material.fragmentShader
         .replace('vec2(.009,-.021)','vec2(-.052,.006)')
         .replace('vec3(.004,.014,.009),light,.36+.4*grazing','vec3(.032,.113,.116),light,.39+.33*grazing')

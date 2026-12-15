@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=87';
-import { canopy } from './lakeside-maples.js?v=87';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
+import { canopy } from './lakeside-maples.js?v=89';
 
 const { abs, sin, cos, PI, floor, sqrt, min, max, hypot } = Math;
 const { Vector3, Color }=T;

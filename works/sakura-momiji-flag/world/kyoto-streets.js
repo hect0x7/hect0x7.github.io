@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { staticPatches } from './surfaces.js?v=87';
+import { staticPatches } from './surfaces.js?v=89';
 
 const { abs, max, min, hypot, floor, sin, cos } = Math;
 const { smoothstep } = T.MathUtils;

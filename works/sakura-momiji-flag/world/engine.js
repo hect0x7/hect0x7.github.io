@@ -1,25 +1,25 @@
 import * as T from 'three';
-import { film } from './film.js?v=87';
-import { surfaces, reflections } from './surfaces.js?v=87';
-import { atmosphere, drift } from './air.js?v=87';
-import { obstacles, navigation } from './movement.js?v=87';
-import { createTour } from './choreography.js?v=87';
-import { forest } from './flora.js?v=87';
+import { film } from './film.js?v=89';
+import { surfaces, reflections } from './surfaces.js?v=89';
+import { atmosphere, drift } from './air.js?v=89';
+import { obstacles, navigation } from './movement.js?v=89';
+import { createTour } from './choreography.js?v=89';
+import { forest } from './flora.js?v=89';
 
-const springWalk = seed => ({ load:()=>import('./spring-walks.js?v=87'), near:.085, far:960, seed, spring:true });
+const springWalk = seed => ({ load:()=>import('./spring-walks.js?v=89'), near:.085, far:960, seed, spring:true });
 export const scenes = {
     osakaMint: springWalk(2487),
     philosophy:springWalk(3883),
     fushimi:   springWalk(4611),
-    funakawa:  { load:()=>import('./funakawa.js?v=87'), near:.08, far:5000, seed:5141, spring:true },
-    sumaura:   { load:()=>import('./sumaura.js?v=87'), near:.09, far:5600, seed:6056, spring:true },
-    yoshino:   { load:()=>import('./yoshino.js?v=87'), near:.08, far:2600, seed:33671, spring:true },
-    kawaguchi: { load:()=>import('./kawaguchi.js?v=87'), near:.09,  far:5600, seed:9262 },
-    kiyomizu:  { load:()=>import('./kiyomizu.js?v=87'),near:.065,far:4500,seed:1013, scaleStep:8 },
-    rurikoin:  { load:()=>import('./rurikoin.js?v=87'),near:.035,far:620, seed:298 },
-    arashiyama:{ load:()=>import('./arashiyama.js?v=87'),near:.075, far:3600, seed:1217 },
-    toji:      { load:()=>import('./toji.js?v=87'),  near:.065, far:1800, seed:1315, scaleStep:8 },
-    miyajima:  { load:()=>import('./miyajima.js?v=87'),  near:.063, far:3900, seed:1414 }
+    funakawa:  { load:()=>import('./funakawa.js?v=89'), near:.08, far:5000, seed:5141, spring:true },
+    sumaura:   { load:()=>import('./sumaura.js?v=89'), near:.09, far:5600, seed:6056, spring:true },
+    yoshino:   { load:()=>import('./yoshino.js?v=89'), near:.08, far:2600, seed:33671, spring:true },
+    kawaguchi: { load:()=>import('./kawaguchi.js?v=89'), near:.09,  far:5600, seed:9262 },
+    kiyomizu:  { load:()=>import('./kiyomizu.js?v=89'),near:.065,far:4500,seed:1013, scaleStep:8 },
+    rurikoin:  { load:()=>import('./rurikoin.js?v=89'),near:.035,far:620, seed:298 },
+    arashiyama:{ load:()=>import('./arashiyama.js?v=89'),near:.075, far:3600, seed:1217 },
+    toji:      { load:()=>import('./toji.js?v=89'),  near:.065, far:1800, seed:1315, scaleStep:8 },
+    miyajima:  { load:()=>import('./miyajima.js?v=89'),  near:.063, far:3900, seed:1414 }
 };
 
 let renderer;

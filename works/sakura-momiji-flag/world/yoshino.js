@@ -1,5 +1,5 @@
-import { fern } from './groundcover.js?v=87';
-import { staticPatches } from './surfaces.js?v=87';
+import { fern } from './groundcover.js?v=89';
+import { staticPatches } from './surfaces.js?v=89';
 import * as T from 'three';
 
 const { sin, cos, exp, hypot, min, max, abs, PI, floor } = Math;

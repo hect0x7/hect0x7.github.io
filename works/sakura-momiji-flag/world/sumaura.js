@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { gardens } from './cherry-avenue.js?v=87';
-import { strait, ropeway, railway } from './sumaura-coast.js?v=87';
+import { gardens } from './cherry-avenue.js?v=89';
+import { strait, ropeway, railway } from './sumaura-coast.js?v=89';
 
 const { sin, cos, PI, abs, max, min, floor, hypot, SQRT1_2:k } = Math;
 const { smoothstep, lerp, clamp } = T.MathUtils;
@@ -68,13 +68,13 @@ function terrain(w) {
     const cols=us.length;
     const geo=new T.PlaneGeometry(1,1,cols-1,vs.length-1);
     const {position,uv}=geo.attributes;
-    const color=new T.Color(),sand=new T.Color(0xffe6bb),rock=new T.Color(0x686456),shrub=new T.Color(0x626d3d);
+    const color=new T.Color(),sand=new T.Color(0xc8b496),rock=new T.Color(0x776f61),shrub=new T.Color(0x626d3d);
     const colors=new Float32Array(position.count*3);
     for(let j=0;j<vs.length;j++) for(let i=0;i<cols;i++) {
         const n=i+j*cols,u=us[i],v=vs[j],y=plain(u,v);
         position.setXYZ(n,...point(u,v+bends[i],y));
         uv.setXY(n,u*.38,v*.38);
-        color.copy(sand).lerp(rock,smoothstep(y,2,4.4)).lerp(shrub,smoothstep(y,4.8,6.1));
+        color.copy(sand).lerp(rock,smoothstep(y,1.48,4.3)).lerp(shrub,smoothstep(y,4.8,6.1));
         if(abs(u)>155)color.lerp(rock,.5*smoothstep(y,4.4,8));
         color.multiplyScalar(1-.56*smoothstep(v+33*sin(u*.047),148,231));
         const shade=.84+.15*sin(.12*u+.22*v)+.1*cos(.28*u-.14*v)+w.rng()*.32;
@@ -93,7 +93,45 @@ function terrain(w) {
             diffuseColor.rgb*=(.53+soil*.67+grit*.89)*(.69+.82*patchiness);
         `);
     };
-    w.mesh(geo,mat,false,true);
+    // Split the index buffer, not the surface. The upper beach and hills
+    // stay opaque. Only the inundated rows blend over the actual sea pass.
+    // Use interpolated ground height, so the contact line is independent
+    // of depth quantisation and the reflected ray's wind displacement.
+    const swash=mat.clone();
+    swash.transparent=true;
+    swash.onBeforeCompile=shader=>{
+        mat.onBeforeCompile(shader);
+        shader.uniforms.tideTime=w.clock;
+        const varying='varying float elevation;\n';
+        shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            elevation=position.y;
+        `);
+        shader.fragmentShader=varying+'uniform float tideTime;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+            #include <color_fragment>
+            float span=clamp(fwidth(elevation),.001,.77);
+            float distant=smoothstep(38.,236.,length(vViewPosition));
+            float width=min(1.4,.18+.49*distant+1.65*span);
+            diffuseColor.a=smoothstep(0.,width,elevation);
+            float damp=1.-smoothstep(.24,1.58,elevation+.18*(patchiness-.5));
+            diffuseColor.rgb*=mix(vec3(1.),vec3(.39,.51,.62),damp);
+            // On the landward side, sediment and gravel approach the
+            // colour of the seaward kerb before it occludes the sand.
+            float shingle=smoothstep(-119.2,-115.1,st.y/.38);
+            vec3 gravel=vec3(.224,.21,.18)*(.83+.29*patchiness+.11*grit.r);
+            diffuseColor.rgb=mix(diffuseColor.rgb,gravel,shingle*distant);
+            // Low tide leaves a broken lace on the wet sand. Integrate it
+            // into the transition when one pixel covers the entire crest.
+            float crest=.15+.048*sin(1.17*tideTime+.67*st.x+patchiness*5.);
+            float foam=1.-smoothstep(.012,.075+span,abs(crest-elevation));
+            foam*=.066/(.066+span)*(1.-distant)*(.24+.6*grit.r);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.83,.85),foam);
+        `);
+    };
+    const beach=vs.findIndex(v=>v>=-111)*(cols-1)*6;
+    geo.addGroup(0,beach,1);
+    geo.addGroup(beach,geo.index.count-beach,0);
+    w.mesh(geo,[mat,swash],false,true).renderOrder=-2;
     function span(a,value) {
         let lo=0,hi=a.length-1;
         while(hi-lo>1) {const mid=(hi+lo)>>1;if(a[mid]>value) hi=mid; else lo=mid;}
@@ -379,6 +417,17 @@ export function build(w) {
         radius:203,flightMargin:20,ceiling:267,landingRadius:132,walkFov:57,
         flightSpeed:p=>9+min(34,max(0,p.y-ground(p.x,p.z)-3)*.46),shadow:[-17,46,-3,104],fog:.00121,
         ground,walkable,occupied:cable.occupied,
-        update(time,camera) {ship(time);cable(time,camera);train(time);}
+        update(time,camera) {
+            ship(time);cable(time,camera);train(time);
+            // At altitude a 9 cm near plane can move the beach by nearly
+            // half a metre per depth bin. Keep it for pedestrians and only
+            // open up the depth range once clear of the highest crowns.
+            const {x,y,z}=camera.position;
+            const near=lerp(.09,1.6,smoothstep(y-max(124,ground(x,z)),12,52));
+            if(camera.near!==near) {
+                camera.near=near;
+                camera.updateProjectionMatrix();
+            }
+        }
     };
 }

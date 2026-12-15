@@ -1,5 +1,5 @@
-import { fern as frond } from './groundcover.js?v=87';
-import { staticPatches, groundTiles } from './surfaces.js?v=87';
+import { fern as frond } from './groundcover.js?v=89';
+import { staticPatches, groundTiles } from './surfaces.js?v=89';
 import * as T from 'three';
 
 // The north and east facades share a corner at (4.2, -4.2).
