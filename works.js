@@ -1,12 +1,12 @@
 // 作品清单 —— 加新作品只需在这里加一项。
 // title / desc / tags 支持三语言，shortTitle 按需提供目录短名。
-// listedOn 为作品首次收录日期（YYYY-MM-DD）。
+// updatedOn 为作品最近更新日期（YYYY-MM-DD）。
 // cover 是相对路径；每个作品的 index.html 放在 works/<slug>/ 下。
 const WORKS = [
   {
     slug: "sakura-momiji-flag",
     shortTitle: { ja: "花と葉の物語", en: "Blossoms & Leaves" },
-    listedOn: "2026-07-12",
+    updatedOn: "2026-12-17",
     featured: true,
     cover: "works/sakura-momiji-flag/assets/hero-two-seasons.webp",
     title: {
@@ -28,7 +28,7 @@ const WORKS = [
   {
     slug: "sakura-outfit-guide",
     shortTitle: { ja: "春桜の装い", en: "Spring Style" },
-    listedOn: "2026-09-19",
+    updatedOn: "2026-10-31",
     cover: "works/sakura-outfit-guide/assets/hero_dual.webp",
     title: {
       zh: "春樱穿搭指南",
@@ -49,7 +49,7 @@ const WORKS = [
   {
     slug: "momiji-style-guide",
     shortTitle: { en: "Autumn Style" },
-    listedOn: "2026-09-19",
+    updatedOn: "2026-11-25",
     cover: "works/momiji-style-guide/assets/hero-v5.webp",
     title: {
       zh: "紅葉季の穿搭手帖",
@@ -70,7 +70,7 @@ const WORKS = [
   {
     slug: "jm-view-server",
     shortTitle: { zh: "JM View Server", ja: "JM View Server", en: "JM View Server" },
-    listedOn: "2026-11-14",
+    updatedOn: "2026-12-13",
     cover: "works/jm-view-server/cover.webp",
     title: {
       zh: "JM View Server 在线预览",
@@ -91,7 +91,7 @@ const WORKS = [
   {
     slug: "cosmic-spacetime",
     shortTitle: { zh: "时空织物", ja: "時空の織物", en: "Spacetime" },
-    listedOn: "2026-11-25",
+    updatedOn: "2026-11-26",
     cover: "works/cosmic-spacetime/cover.webp",
     title: {
       zh: "时空织物 · 从大爆炸到光锥",
@@ -116,7 +116,7 @@ const WORKS = [
 const I18N = {
   zh: {
     pageTitle: "hect0x7 · 作品集",
-    listedOn: "收录于",
+    updatedOn: "更新于",
     skip: "跳到作品",
     navWorks: "作品",
     navAbout: "关于",
@@ -191,7 +191,7 @@ const I18N = {
   },
   ja: {
     pageTitle: "hect0x7 · 作品集",
-    listedOn: "掲載日",
+    updatedOn: "更新日",
     skip: "作品へスキップ",
     navWorks: "作品",
     navAbout: "について",
@@ -266,7 +266,7 @@ const I18N = {
   },
   en: {
     pageTitle: "hect0x7 · Portfolio",
-    listedOn: "Added on",
+    updatedOn: "Updated on",
     skip: "Skip to works",
     navWorks: "Works",
     navAbout: "About",
@@ -349,7 +349,7 @@ function pad2(n) {
 }
 
 function workDateMarkup(date, lang, className) {
-  const label = `${I18N[lang].listedOn} ${date}`;
+  const label = `${I18N[lang].updatedOn} ${date}`;
   const shortDate = date.slice(5).replace("-", ".");
   return `<time class="${className}" datetime="${date}" title="${label}" aria-label="${label}">${shortDate}</time>`;
 }
@@ -371,7 +371,7 @@ function renderWorks(lang) {
               </span>` : ""}
           </div>
           <div class="work-meta">
-            <div class="work-line"><span class="work-no">${pad2(i + 1)}</span>${workDateMarkup(w.listedOn, lang, "work-date")}</div>
+            <div class="work-line"><span class="work-no">${pad2(i + 1)}</span>${workDateMarkup(w.updatedOn, lang, "work-date")}</div>
             <h3>${w.title[lang]}</h3>
             <p>${w.desc[lang]}</p>
             <div class="work-tags">${w.tags[lang].map((t) => `<span>${t}</span>`).join("")}</div>

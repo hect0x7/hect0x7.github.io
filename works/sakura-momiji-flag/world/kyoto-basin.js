@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { streets, streetGrid, cityAir } from './kyoto-streets.js?v=89';
+import { streets, streetGrid, cityAir, basinAir } from './kyoto-streets.js?v=109';
 
 const { sin, cos, hypot, abs, PI } = Math;
 const { smoothstep } = T.MathUtils;
@@ -11,19 +11,35 @@ export const foothillHaze = `
     uniform sampler2D noiseMap;
     uniform vec3 horizon;
     ${streetGrid}
+    ${basinAir}
     vec3 plainColor(vec3 p){
         float d = length(p-cameraPosition);
-        float transmission = exp(-.00000112*d*d);
+        float transmission = exp(-.00000089*d*d);
         vec2 coord=p.xz+vec2(.4,.8)*p.y;
         float n=texture2D(noiseMap,coord*.0032).r;
         float detail=texture2D(noiseMap,coord*.023).g;
         vec3 ground=vec3(.044,.05,.034)*(.33+.81*n+.49*detail);
         float r=length(p.xz);
-        float west=dot(p.xz,vec2(.831,.556))/max(1.,r);
+        float west=dot(p.xz,vec2(-.831,.556))/max(1.,r);
         float town=smoothstep(.29,.62,west)*smoothstep(338.,449.,r+34.*detail);
-        float asphalt=1.-smoothstep(-.59,.38,road(basinGrid(p.xz)));
-        ground=mix(ground,vec3(.045,.046,.041)*(.62+.42*n+.46*detail+.72*asphalt),town);
-        return mix(mix(horizon*vec3(.6,.75,.92),ground,transmission),horizon,.025+.19*n);
+        vec2 grid=basinGrid(p.xz);
+        float asphalt=1.-smoothstep(-.59,.38,road(grid));
+        vec3 belt=mix(vec3(.017,.041,.022),vec3(.117,.073,.021),smoothstep(.39,.77,n+.26*(detail-.5)));
+        ground=mix(ground,belt,.86*smoothstep(275.,355.,r)*(1.-smoothstep(384.,526.,r)));
+        vec3 blocks=mix(vec3(.054,.042,.031),vec3(.088,.089,.085),asphalt);
+        ground=mix(ground,blocks*(.42+.52*n+.55*detail),town);
+        ground*=mix(vec3(1.),vec3(1.,.68,.52),duskMix);
+        ground*=mix(vec3(1.),vec3(.17,.21,.46),nightMix);
+        // Pools of sodium light run along the two kerbs of each arterial,
+        // broken up by the same tree cover and junctions as the houses.
+        if(town>0. && lampMix>0.) {
+            vec2 lane=abs(mod(grid+63.,126.)-63.);
+            float kerb=min(lane.x,lane.y)-4.7;
+            float bulbs=pow(.5+.5*cos(.32*max(lane.x,lane.y)),6.);
+            float pools=exp(-.39*kerb*kerb)*(.08+.92*bulbs)*smoothstep(.31,.66,n);
+            ground+=vec3(.57,.24,.069)*town*pools*lampMix*washMix;
+        }
+        return mix(mix(streetMist(d),ground,transmission),horizon,.011+.064*n);
     }
 `;
 
@@ -38,7 +54,7 @@ function mountains(w, material) {
     const bell = t => Math.exp(-t*t);
     for (const r of rings) for (let i=0; i<n; i++) {
         const a = -i*2*PI/n, x = r*cos(a), z = r*sin(a);
-        const flank = 1-smoothstep(cos(a-.59),.075,.264);
+        const flank = 1-smoothstep(-cos(a+.59),.075,.264);
         const folds = 8*sin(x*.026+z*.021)*cos(z*.031)+4*cos(x*.051-z*.044)
             +1.7*sin(x*.135+z*.091)+.74*sin(x*.213-z*.148);
         const east = 64+16*sin(5*a)+7*cos(13*a+.006*r)+3*sin(a*39);
@@ -71,8 +87,8 @@ function mountains(w, material) {
 
 // Keep the nine-storey hotel and observation room in scale with the shorter
 // viewing distance used for the city beyond Higashiyama.
-function tower(w, material) {
-    const x=892, z=-12.8;
+function tower(w) {
+    const x=-892, z=41;
     const ivory=0xfff9ea, glass=0x243246, red=0xb43721;
     const section = [[1.85,10,ivory],[1.18,13,ivory],[.68,30.5,ivory],[.96,32.5,ivory],
         [1.68,33.25,red],[1.69,33.6,red],[1.7,33.65,glass],[1.7,34.98,glass],
@@ -83,9 +99,37 @@ function tower(w, material) {
     for (let i=0;i<g.attributes.position.count;i++)
         colors.push(...new T.Color(section[i%section.length][2]).toArray());
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    // The deck lights come on before the uplights. Preserve the silhouette
+    // of the tapering shaft against the brighter western sky until then.
+    const material=new T.ShaderMaterial({
+        uniforms:{...w.sky},
+        vertexColors:true,
+        vertexShader:`
+            uniform vec3 horizon, sunDir, sunColor;
+            ${basinAir}
+            varying vec3 light;
+            void main() {
+                vec4 p=modelMatrix*vec4(position,1.);
+                vec3 n=normalize(normalMatrix*normal)*mat3(viewMatrix);
+                float d=length(p.xyz-cameraPosition);
+                float transmission=exp(-.00000084*d*d);
+                float edge=max(0.,dot(n,(cameraPosition-p.xyz)/d));
+                vec3 day=vec3(.27,.32,.41)*(1.-.86*duskMix)+sunColor*max(0.,dot(n,sunDir));
+                vec3 flood=vec3(2.48,2.03,1.44)*(.39+.61*edge);
+                float deck=step(33.65,position.y)*step(position.y,34.98);
+                float beacon=step(39.38,position.y);
+                vec3 mast=color*mix(day,flood,smoothstep(.16,1.,washMix));
+                mast+=lampMix*(deck*vec3(1.89,.76,.21)+beacon*vec3(3.4,.12,.04));
+                light=mix(streetMist(d)*(1.-.56*duskMix),mast,transmission);
+                gl_Position=projectionMatrix*viewMatrix*p;
+            }`,
+        fragmentShader:`
+            varying vec3 light;
+            void main() { gl_FragColor=vec4(light,1.); }`
+    });
     const mast=w.mesh(g,material,false,false);
-    mast.position.set(x,plain+2.2,z);
-    mast.scale.set(1.18,.83,1.18);
+    mast.position.set(x,plain+10-10*1.32,z);
+    mast.scale.set(1.9,1.32,1.9);
     return [x,z];
 }
 
@@ -93,30 +137,47 @@ export function basin(w,soil) {
     // Use the same ray-length haze on the walls and the two mountain ranges.
     // The ambient blue in the valley gives way to the horizon tint at altitude.
     const material=new T.ShaderMaterial({
-        uniforms:{sunDir:w.sunDir, sunColor:w.sunColor, horizon:w.sky.horizon, noiseMap:w.sky.noiseMap},
+        uniforms:{...w.sky},
         vertexColors:true,
         vertexShader:`
             uniform vec3 sunDir, sunColor, horizon;
+            uniform float solarEnergy;
+            ${basinAir}
             varying vec3 air, light, pos;
             void main() {
                 vec4 p = modelMatrix*vec4(position,1.);
                 pos = p.xyz;
                 vec3 ray = p.xyz-cameraPosition;
                 float d = length(ray);
-                float transmission = exp(-.00000112*d*d);
-                vec3 haze = horizon*mix(vec3(.6,.75,.92),vec3(.96),smoothstep(880.,2200.,d));
+                float transmission = exp(-.00000089*d*d);
+                vec3 haze = mix(streetMist(d),horizon*.96,smoothstep(880.,2200.,d));
+                // Keep the two staggered western ridges darker than the sky
+                // behind them, even when the valley is full of city lights.
+                float range=length(pos.xz);
+                vec3 silhouette=horizon*mix(vec3(.32,.43,.48),vec3(.85,.88,.96),
+                    smoothstep(1230.,1940.,range));
+                haze=mix(haze,silhouette,smoothstep(.2,1.,nightMix)*smoothstep(990.,1240.,range));
                 // Match the sky below the horizon, also when seen from above
                 // the mountain crest during a high flight.
                 if (d>1950.) {
                     vec3 dir = ray/d;
                     float mu = clamp(dot(dir,sunDir),0.,1.);
                     vec3 dusk = normalize(vec3(sunDir.x,.09,sunDir.z));
-                    vec3 sky = horizon*1.24+vec3(.68,.48,.26)*pow(max(0.,dot(dir,dusk)),3.);
-                    sky += sunColor*(pow(mu,6.)*.55+pow(mu,68.)*.85);
+                    float sunlit=1.-smoothstep(.16,1.,washMix);
+                    vec3 sky = horizon*1.24+sunlit*vec3(.68,.48,.26)*pow(max(0.,dot(dir,dusk)),3.);
+                    sky += sunlit*sunColor*(pow(mu,6.)*.55+pow(mu,68.)*.85);
+                    // Continue the sky's low ridge tint through gaps in
+                    // the skyline instead of leaving a bright horizon seam.
+                    float belt=(.65*min(1.,solarEnergy)+.48*(1.-sunlit))*smoothstep(-.07,0.,dir.y);
+                    sky=mix(sky,horizon*.91,belt);
                     haze = mix(haze,sky,smoothstep(1950.,3250.,d));
                 }
                 air = haze*(1.-transmission);
-                light = transmission*color*(vec3(.25,.31,.38)+sunColor*max(0.,dot(normal,sunDir)));
+                float facing=max(0.,dot(normal,sunDir));
+                float rim=1.-abs(dot(normal,ray/d));
+                vec3 day=vec3(.25,.31,.38)+sunColor*facing*solarEnergy;
+                vec3 moon=vec3(.12,.19,.46)*(.48+facing+rim*rim);
+                light=transmission*color*mix(day,moon,nightMix);
                 gl_Position = projectionMatrix*viewMatrix*p;
             }`,
         fragmentShader:`
@@ -126,11 +187,18 @@ export function basin(w,soil) {
                 vec2 ground = pos.xz+vec2(.4,.8)*pos.y;
                 float n = texture2D(noiseMap,ground*.0032).r;
                 float detail = texture2D(noiseMap,ground*.023).g;
-                float mist = (.025+.19*n)*(1.-smoothstep(1150.,1780.,length(ground)));
+                float canopy=texture2D(noiseMap,ground*.084,-1.).r;
+                float mist = (.011+.091*n)*(1.-smoothstep(1150.,1780.,length(ground)));
                 vec3 c = air+light*(.53+.59*n+.31*detail);
+                float autumn=smoothstep(.46,.78,n+.4*(detail-.5)+.29*(canopy-.5));
+                vec3 ridge=mix(vec3(.012,.035,.018),vec3(.173,.058,.009),autumn);
+                ridge*=mix(vec3(1.),vec3(1.23,.62,.46),duskMix);
+                ridge=mix(ridge,vec3(.008,.011,.033)+ridge*vec3(.22,.12,.33),nightMix);
+                float forest=1.-smoothstep(560.,1170.,length(ground));
+                c+=forest*ridge*(.25+.59*detail+.64*canopy);
                 c=mix(c,horizon,mist);
                 float r=length(pos.xz);
-                float west=dot(pos.xz,vec2(.831,.556))/r;
+                float west=dot(pos.xz,vec2(-.831,.556))/r;
                 float city=smoothstep(.29,.62,west);
                 float plain=1.-smoothstep(418.+680.*city,562.+655.*city,r);
                 c=mix(c,plainColor(pos),plain*(1.-smoothstep(-38.,-34.,pos.y)));
@@ -138,7 +206,7 @@ export function basin(w,soil) {
             }`
     });
     mountains(w,material);
-    streets(w,plain,soil,tower(w,material));
+    streets(w,plain,soil,tower(w));
 }
 // The southern city sits on one flat fan. Start exactly under the enclosing
 // walls, round the square apron out into a circle, and raise only the two

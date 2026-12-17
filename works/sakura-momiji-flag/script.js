@@ -566,6 +566,73 @@ function scrollToPanel(index) {
     scrollTo({ top, behavior: 'smooth' });
 }
 
+// Use the same coordinates as update(): one viewport for the opening morph,
+// then one CSS pixel of track travel per pixel of horizontal input.
+function journeyPosition() {
+    const raw = clamp((scrollY - metrics.start) / metrics.distance);
+    return raw < INTRO_PHASE
+        ? innerWidth * (raw / INTRO_PHASE - 1)
+        : metrics.maxTranslate * (raw - INTRO_PHASE) / (1 - INTRO_PHASE);
+}
+
+function dragJourney(position) {
+    const raw = position < 0
+        ? INTRO_PHASE * (1 + position / innerWidth)
+        : INTRO_PHASE + (1 - INTRO_PHASE) * position / Math.max(metrics.maxTranslate, 1);
+    window.scrollTo({ top: scrollYForRaw(raw), behavior: 'instant' });
+}
+
+function inJourney() {
+    return metrics && !document.documentElement.classList.contains('roaming') &&
+        scrollY >= metrics.start - innerHeight * .15 && scrollY <= metrics.start + metrics.distance + 1;
+}
+
+let swipe;
+sticky.addEventListener('touchstart', event => {
+    swipe = null;
+    if (!inJourney() || event.touches.length !== 1) return;
+    const { clientX:x, clientY:y } = event.touches[0];
+    if (x < 18 || x > innerWidth - 18) return;
+    swipe = { x, y, index: activeIndex, start: journeyPosition(), time: event.timeStamp, dx: 0 };
+}, { passive: true });
+sticky.addEventListener('touchmove', event => {
+    if (!swipe) return;
+    if (!inJourney() || event.touches.length !== 1) {
+        swipe = null;
+        return;
+    }
+    const dx = event.touches[0].clientX - swipe.x;
+    const dy = event.touches[0].clientY - swipe.y;
+    if (!swipe.horizontal) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+            swipe = null;
+            return;
+        }
+        swipe.horizontal = true;
+        pauseAutoplay();
+    }
+    if (event.cancelable) event.preventDefault();
+    swipe.dx = dx;
+    dragJourney(swipe.start - dx);
+}, { passive: false });
+sticky.addEventListener('touchcancel', () => { swipe = null; });
+sticky.addEventListener('touchend', event => {
+    const gesture = swipe;
+    swipe = null;
+    if (!gesture?.horizontal || !inJourney()) return;
+    const { dx, time, index } = gesture;
+    const speed = Math.abs(dx) / Math.max(1, event.timeStamp - time);
+    const advance = Math.abs(dx) >= Math.min(88, innerWidth * .2) || (Math.abs(dx) >= 24 && speed > .35);
+    scrollToPanel(clamp(index - (advance ? Math.sign(dx) : 0), 0, panels.length - 1));
+}, { passive: true });
+sticky.addEventListener('wheel', event => {
+    if (event.ctrlKey || !inJourney() || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    if (event.cancelable) event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1;
+    dragJourney(journeyPosition() + event.deltaX * unit);
+}, { passive: false });
+
 function panelStateForTranslate(translateProgress) {
     const centers = metrics.panelCenters;
     const viewportCenter = metrics.maxTranslate * translateProgress + innerWidth / 2;
@@ -1284,7 +1351,7 @@ document.querySelectorAll('.reveal').forEach(element => revealObserver.observe(e
 
 const zh = {
     explore: '进入 3D 开放世界',
-    exploreHint: '全部 12 景，皆可进入 3D 开放世界漫游',
+    exploreHint: '直达 3D 漫游',
     siteTitle: '一面旗，两个季节',
     siteTagline: '樱花的白，红叶的红',
     particleToggle: '切换季节粒子效果',
@@ -1321,7 +1388,7 @@ const zh = {
 
 const ja = {
     explore: '3D の世界へ',
-    exploreHint: '全12景を3Dで自由に散策',
+    exploreHint: '3D 散策を始める',
     siteTitle: '二つの季節の旗',
     siteTagline: '桜の白、紅葉の赤',
     particleToggle: '季節の粒子効果を切り替える',
@@ -1357,7 +1424,7 @@ const ja = {
 
 const en = {
     explore: 'Explore in 3D',
-    exploreHint: 'Roam freely through all 12 landscapes in 3D',
+    exploreHint: 'Explore in 3D',
     siteTitle: 'A Flag of Two Seasons',
     siteTagline: 'White of Blossom, Red of Leaf',
     particleToggle: 'Toggle seasonal particle effects',
@@ -1416,5 +1483,30 @@ function setLanguage(language) {
 }
 
 Portfolio.onLanguage(setLanguage);
+// A shared link can request a language without overwriting the visitor's preference.
+const linkedLanguage = new URLSearchParams(location.search).get('lang');
+if (Object.hasOwn(translations, linkedLanguage)) {
+    setLanguage(linkedLanguage);
+    document.addEventListener('DOMContentLoaded', () => {
+        const picker = document.querySelector('[data-pref="lang"]');
+        if (!picker) return;
+        const code = {zh:'中',ja:'日',en:'EN'};
+        function reflect(language) {
+            picker.querySelector('#languageCode').textContent = code[language];
+            for (const button of picker.querySelectorAll('[data-lang]'))
+                button.setAttribute('aria-pressed', String(button.dataset.lang === language));
+        }
+        reflect(linkedLanguage);
+        picker.addEventListener('click', event => {
+            const language = event.target.closest('[data-lang]')?.dataset.lang;
+            if (!language) return;
+            if (currentLanguage !== language) setLanguage(language);
+            reflect(language);
+            const url = new URL(location.href);
+            url.searchParams.set('lang', language);
+            history.replaceState(history.state, '', url);
+        });
+    }, {once:true});
+}
 if (reducedMotion.matches) disableAutoplay();
 measure();

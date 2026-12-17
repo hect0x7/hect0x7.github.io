@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { blossomAtlas } from './blossoms.js?v=89';
+import { blossomAtlas } from './blossoms.js?v=109';
 
 const { sin, cos, PI, abs, min, max, floor } = Math;
 const { Vector3, Color, Matrix4 } = T;
@@ -37,10 +37,10 @@ function foliageMaterial(w, atlas, distant) {
     mat.customProgramCacheKey = () => mat.name + (w.spring ? ' spring' : '') + (w.deepAutumn && !distant ? ' autumn' : '') + (w.night ? ' floodlit' : '');
     mat.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, { clockTime: w.clock, sunlight: w.sunColor,
-            sunDir: w.sunDir, shootEye:w.shootEye, shootRadius:w.shootRadius });
+            sunDir: w.sunDir, sunPower:w.sunPower, shootEye:w.shootEye, shootRadius:w.shootRadius });
         shader.vertexShader = `
             attribute vec3 sprayAxis;
-            uniform float clockTime, shootRadius;
+            uniform float clockTime, shootRadius, sunPower;
             uniform vec3 sunlight, sunDir, shootEye;
             varying float tipLight, sprayView;
         ` + shader.vertexShader.replace('#include <begin_vertex>', `
@@ -78,8 +78,13 @@ function foliageMaterial(w, atlas, distant) {
             vec3 ray = normalize(p - cameraPosition);
             vec3 axis = normalize(mat3(instanceMatrix) * sprayAxis);
             sprayView=abs(dot(axis,ray));
-            float scatter = max(0.,dot(ray,sunDir));
-            tipLight = (.082 + .73 * pow(scatter, 4.)) * (.5 + .5 * t) * (1. - .48 * abs(facing));
+            float scatter = clamp(dot(ray,sunDir),0.,1.);
+            float back = max(0.,facing*sign(dot(normalWS,ray)));
+            float rim = 1.-abs(dot(normalWS,ray));
+            float flutter = breeze*gust*t;
+            float through = pow(scatter,4.)*(.38+.52*back+.45*rim*rim);
+            tipLight = sunPower*(.055+through)*(.46+.54*t)*(1.+.19*flutter);
+            vColor.rgb *= 1.+.054*flutter*sunPower;
             ${distant ? `
                 float key = .14 + .68 * max(0.,facing);
                 vColor.rgb *= vec3(.16,.205,.28) + sunlight * (key + tipLight);
@@ -102,7 +107,8 @@ function foliageMaterial(w, atlas, distant) {
             `);
         }
         shader.fragmentShader = `
-            uniform vec3 sunlight;
+            uniform vec3 sunlight,sunDir;
+            uniform float sunPower,clockTime;
             varying float tipLight, sprayView;
         ` + shader.fragmentShader.replace('#include <map_fragment>', `
             vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
@@ -138,13 +144,26 @@ function foliageMaterial(w, atlas, distant) {
         `);
         if (!distant) {
             shader.fragmentShader = shader.fragmentShader
+                .replace('#include <normal_fragment_maps>', `
+                    #include <normal_fragment_maps>
+                    // Keep the relief in leaf coordinates. Fade beyond the
+                    // atlas footprint to avoid sparkling in distant sprays.
+                    vec2 fold=sin(vMapUv*vec2(187.,131.)+pigment.rg*5.+clockTime*.83);
+                    vec3 relief=vec3(fold,.5-speckle);
+                    normal=normalize(normal+(.065*(1.-fringe))*(relief-normal*dot(normal,relief)));
+                `)
                 .replace('#include <lights_lambert_pars_fragment>',
                     T.ShaderChunk.lights_lambert_pars_fragment.replace(
                         'saturate( dot( geometryNormal, directLight.direction ) )',
-                        '(.17 + .83 * abs(dot(geometryNormal,directLight.direction)))'))
+                        '(.18 + .82 * abs(dot(geometryNormal,directLight.direction)))'))
                 .replace('#include <opaque_fragment>', `
+                    vec3 toLight=mat3(viewMatrix)*sunDir;
+                    float rear=max(0.,-dot(normal,toLight));
+                    float forwardLobe=pow(max(0.,-dot(normalize(vViewPosition),toLight)),6.);
+                    float tissue=rear*(.10+.36*forwardLobe)*sunPower*(1.15-.42*tex.a);
                     outgoingLight += diffuseColor.rgb * (vec3(.082,.095,.123)
-                        + tipLight * sunlight * vec3(1.2,.94,.75));
+                        + (.81*tipLight+tissue) * sunlight * vec3(1.12,.86,.68)
+                            *(.79+.38*(1.-tex.a)+.17*speckle));
                     ${w.spring ? `outgoingLight += diffuseColor.rgb*vec3(.087,.111,.114);` : `
                         float crimson = max(0.,outgoingLight.r - outgoingLight.g * 1.65);
                         float glow = smoothstep(.01,.24,outgoingLight.g);
@@ -650,11 +669,14 @@ function flowerShoot(spring) {
 
 function closeShoots(w) {
     const grid=new Map(), key=(x,y,z)=>x*4194304+y*2048+z;
-    const limit=196;
+    const limit=w.ultra ? 196 : 80;
     const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     mat.name='Individual blooms and leaves';
     mat.onBeforeCompile=shader=>{
         shader.uniforms.clockTime=w.clock;
+        shader.uniforms.sunDir=w.sunDir;
+        shader.uniforms.sunPower=w.sunPower;
+        shader.uniforms.sunlight=w.sunColor;
         shader.uniforms.fibre={value:w.texture('haze')};
         shader.vertexShader='uniform float clockTime; varying vec2 blade;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
             blade=uv;
@@ -664,7 +686,12 @@ function closeShoots(w) {
             transformed.z+=position.y*position.y*.019*sin(phase);
             transformed.x+=position.y*.017*sin(phase*.63);
         `);
-        shader.fragmentShader='varying vec2 blade; uniform sampler2D fibre;\n'+shader.fragmentShader.replace('#include <color_fragment>', `
+        shader.fragmentShader=`
+            varying vec2 blade;
+            uniform sampler2D fibre;
+            uniform vec3 sunDir,sunlight;
+            uniform float sunPower;
+        `+shader.fragmentShader.replace('#include <color_fragment>', `
             #include <color_fragment>
             if (blade.y> -1.) {
                 float t=blade.x;
@@ -699,6 +726,18 @@ function closeShoots(w) {
         `).replace('#include <opaque_fragment>', `
             ${nearFade(.286,.376)}
             if (blade.y < -1.) outgoingLight += vec3(.046,.023,.014);
+            else {
+                // Double-sided normals face the viewer. Light on the far
+                // side passes through thin tissue, especially near the tip.
+                vec3 L=mat3(viewMatrix)*sunDir;
+                vec3 V=normalize(vViewPosition);
+                float back=max(0.,-dot(normal,L));
+                float forward=pow(max(0.,-dot(L,V)),5.);
+                float rim=1.-abs(dot(normal,V));
+                float transmit=(.23*back+.72*forward*(.35+back)+.13*rim*rim)
+                    *mix(.39,1.,smoothstep(.06,.85,blade.x));
+                outgoingLight+=diffuseColor.rgb*sunlight*vec3(1.,.82,.65)*transmit*sunPower;
+            }
             outgoingLight+=diffuseColor.rgb*vec3(.135,.117,.11);
             #include <opaque_fragment>
         `);
@@ -840,10 +879,10 @@ export function forest(w) {
     texture.premultiplyAlpha = true;
     // Oblique sprays have already faded before a greater aspect is needed.
     texture.anisotropy = 2;
-    const url = new URL('../assets/trees/' + (w.spring ? 'sakura':'maple') + '.webp?v=89',import.meta.url);
-    w.load(new T.TextureLoader().loadAsync(url.href).then(atlas => {
+    const url = new URL('../assets/trees/' + (w.spring ? 'sakura':'maple') + '.webp?v=109',import.meta.url);
+    w.load(w.readImage(url).then(image => {
         if (w.signal.aborted) return;
-        texture.image = w.spring ? blossomAtlas(atlas.image) : atlas.image;
+        texture.image = w.spring ? blossomAtlas(image) : image;
         texture.needsUpdate = true;
     }));
     const close = closeShoots(w);
@@ -852,6 +891,7 @@ export function forest(w) {
     const barkMaterial = agedBark(w);
     w.tree = (species,x,y,z,h,tintHex,detail=1) => {
         const cedar = species === 'cedar';
+        if (!w.ultra && detail && x*x+z*z>36*36) detail=0;
         const random = seed((floor(x*13473)^floor(z*84291)^floor(h*1577773)) | 1);
         const tint = new Color(tintHex ?? (cedar ? 0x345042 : w.spring ? 0xffdfd9 : 0xe34330));
         if (cedar) tint.lerp(new Color(0x4b625f),.26);

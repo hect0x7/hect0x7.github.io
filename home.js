@@ -785,7 +785,7 @@ function renderHeroIndex() {
     btn.innerHTML =
       `<span class="hero-index-num">${String(i + 1).padStart(2, "0")}</span>` +
       `<span class="hero-index-title"></span>` +
-      workDateMarkup(w.listedOn, lang, "hero-index-date");
+      workDateMarkup(w.updatedOn, lang, "hero-index-date");
     const title = btn.querySelector(".hero-index-title");
     title.textContent = workTitle(w, lang);
     if (w.shortTitle?.[lang]) {

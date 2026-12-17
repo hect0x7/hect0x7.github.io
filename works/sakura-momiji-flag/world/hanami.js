@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { MeshData } from './flora.js?v=89';
+import { MeshData } from './flora.js?v=109';
 
 const {sin,cos,PI,hypot}=Math;
 const sides=[-1,1];
@@ -291,6 +291,8 @@ function contacts(w,n) {
             }`
     });
     const mesh=new T.InstancedMesh(new T.PlaneGeometry().rotateX(-Math.PI*.5),material,n*2);
+    // Ultra compiles before the first animated foot contact.
+    mesh.setColorAt(0,new T.Color(0));
     mesh.frustumCulled=false;
     w.scene.add(mesh);
     return mesh;

@@ -1,31 +1,34 @@
+import { loadModule } from './loading.js?v=109';
+import { sceneProgress } from './glb-assets.js?v=109';
 import * as T from 'three';
-import { film } from './film.js?v=89';
-import { surfaces, reflections } from './surfaces.js?v=89';
-import { atmosphere, drift } from './air.js?v=89';
-import { obstacles, navigation } from './movement.js?v=89';
-import { createTour } from './choreography.js?v=89';
-import { forest } from './flora.js?v=89';
+import { film } from './film.js?v=109';
+import { surfaces, reflections } from './surfaces.js?v=109';
+import { atmosphere, drift } from './air.js?v=109';
+import { obstacles, navigation } from './movement.js?v=109';
+import { createTour } from './choreography.js?v=109';
+import { forest } from './flora.js?v=109';
 
-const springWalk = seed => ({ load:()=>import('./spring-walks.js?v=89'), near:.085, far:960, seed, spring:true });
 export const scenes = {
-    osakaMint: springWalk(2487),
-    philosophy:springWalk(3883),
-    fushimi:   springWalk(4611),
-    funakawa:  { load:()=>import('./funakawa.js?v=89'), near:.08, far:5000, seed:5141, spring:true },
-    sumaura:   { load:()=>import('./sumaura.js?v=89'), near:.09, far:5600, seed:6056, spring:true },
-    yoshino:   { load:()=>import('./yoshino.js?v=89'), near:.08, far:2600, seed:33671, spring:true },
-    kawaguchi: { load:()=>import('./kawaguchi.js?v=89'), near:.09,  far:5600, seed:9262 },
-    kiyomizu:  { load:()=>import('./kiyomizu.js?v=89'),near:.065,far:4500,seed:1013, scaleStep:8 },
-    rurikoin:  { load:()=>import('./rurikoin.js?v=89'),near:.035,far:620, seed:298 },
-    arashiyama:{ load:()=>import('./arashiyama.js?v=89'),near:.075, far:3600, seed:1217 },
-    toji:      { load:()=>import('./toji.js?v=89'),  near:.065, far:1800, seed:1315, scaleStep:8 },
-    miyajima:  { load:()=>import('./miyajima.js?v=89'),  near:.063, far:3900, seed:1414 }
+    osakaMint: { load:()=>loadModule('./osaka-mint.js?v=109'), near:.085, far:960, seed:2487, spring:true },
+    philosophy:{ load:()=>loadModule('./philosophy.js?v=109'), near:.085, far:960, seed:3883, spring:true },
+    fushimi:   { load:()=>loadModule('./fushimi.js?v=109'), near:.085, far:960, seed:4611, spring:true },
+    funakawa:  { load:()=>loadModule('./funakawa.js?v=109'), near:.08, far:5000, seed:5141, spring:true },
+    sumaura:   { load:()=>loadModule('./sumaura.js?v=109'), near:.09, far:5600, seed:6056, spring:true },
+    yoshino:   { load:()=>loadModule('./yoshino.js?v=109'), near:.08, far:2600, seed:33671, spring:true },
+    kawaguchi: { load:()=>loadModule('./kawaguchi.js?v=109'), near:.09,  far:5600, seed:9262 },
+    kiyomizu:  { load:()=>loadModule('./kiyomizu.js?v=109'),near:.065,far:4500,seed:1013, scaleStep:8 },
+    rurikoin:  { load:()=>loadModule('./rurikoin.js?v=109'),near:.035,far:620, seed:298 },
+    arashiyama:{ load:()=>loadModule('./arashiyama.js?v=109'),near:.075, far:3600, seed:1217 },
+    toji:      { load:()=>loadModule('./toji.js?v=109'),  near:.065, far:1800, seed:1315, scaleStep:8, ownForest:true },
+    miyajima:  { load:()=>loadModule('./miyajima.js?v=109'),  near:.063, far:3900, seed:1414 }
 };
 
 let renderer;
 export function context(canvas, gl) {
-    if (renderer) return renderer;
-    renderer = new T.WebGLRenderer({canvas, context:gl, antialias:false, alpha:false});
+    if (!renderer) {
+        renderer = new T.WebGLRenderer({canvas, context:gl, antialias:false, alpha:false});
+    }
+    // Three recreates shadowMap and info on webglcontextrestored.
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
@@ -37,13 +40,18 @@ export function context(canvas, gl) {
 }
 
 // Keep the geometry audit and renderer on the same seed and construction path.
-export function setup(config,gpu,signal) {
+export function setup(config,gpu,signal,progress) {
     const camera = new T.PerspectiveCamera(56,1,config.near,config.far);
     const scene = new T.Scene();
     let seed = config.seed;
     const rng = () => (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
     const loading=[];
-    const w = { spring:!!config.spring, scene, rng, clock:{value:0}, signal,
+    const ultra = globalThis.__SAKURA_ULTRA__ ??
+        (!globalThis.matchMedia?.('(pointer: coarse)').matches &&
+            Math.max(globalThis.screen?.width || 0,globalThis.screen?.height || 0)>=900);
+    const anisotropy=Math.min(16,gpu.capabilities?.getMaxAnisotropy() ?? 1);
+    const w = { ultra, anisotropy, dof:{maxNearBlur:0}, progress, spring:!!config.spring, scene, rng, externalMaps:[], glbResources:new Set(), clock:{value:0}, signal,
+        invalidateShadow() { gpu.shadowMap.needsUpdate=true; },
         load(promise) {
             // A cancelled build may never reach the await below.
             promise.catch(()=>{});
@@ -54,24 +62,38 @@ export function setup(config,gpu,signal) {
     const lighting = atmosphere(w,gpu);
     const mirror = reflections(w,gpu,camera);
     const blocked = obstacles(w);
-    const plant = forest(w);
+    // Bespoke groves have their own trees, bark and lighting. Don't start
+    // downloads or allocate materials for an empty second forest.
+    const plant = config.ownForest ? null : forest(w);
     const resolve = film(w,gpu,camera);
     return { camera, scene, w, loading, flush, lighting, mirror, blocked, plant, resolve };
 }
 
-export async function create(name, canvas, gl, input, signal) {
+export async function create(name, canvas, gl, input, visitSignal, report=()=>{}, module) {
     const config = scenes[name];
-    const { build } = await config.load();
-    if (signal.aborted) return;
+    const { build } = module ?? await config.load();
+    if (visitSignal.aborted) return;
+    report(0); // Scene module ready.
+    // Fail-fast cancellation also reaches assets still decoding after an
+    // unrelated request failed. Keep the caller's retry state independent.
+    const batch = new AbortController();
+    const signal = AbortSignal.any([visitSignal,batch.signal]);
+    const progress = sceneProgress(name, report);
     const gpu = context(canvas,gl);
-    const { camera, scene, w, loading, flush, lighting, mirror, blocked, plant, resolve } = setup(config,gpu,signal);
+    const { camera, scene, w, loading, flush, lighting, mirror, blocked, plant, resolve } = setup(config,gpu,signal,progress);
     let disposed=false;
+    let pendingFrame;
     const dispose = () => {
         if (disposed) return;
         disposed=true;
+        if (pendingFrame && !gl.isContextLost()) gl.deleteSync(pendingFrame);
+        gpu.setRenderTarget(null);
+        lighting.dispose();
         mirror.dispose();
         resolve.dispose();
-        const resources = new Set(w.externalMaps);
+        const resources = w.glbResources;
+        for (const texture of w.externalMaps) resources.add(texture);
+        if (w.foliageAtlas) resources.add(w.foliageAtlas);
         // Includes textures bound inside onBeforeCompile, such as the moss
         // mask on old bark. These do not appear on the material's own fields.
         for (const texture of w.surfaceMaps.values()) resources.add(texture);
@@ -79,6 +101,7 @@ export async function create(name, canvas, gl, input, signal) {
             if (obj.geometry) resources.add(obj.geometry);
             if (obj.isInstancedMesh) resources.add(obj);
             if (obj.shadow) resources.add(obj.shadow);
+            if (obj.customDepthMaterial) resources.add(obj.customDepthMaterial);
             if (obj.material) for (const material of [].concat(obj.material)) {
                 if (resources.has(material)) continue;
                 resources.add(material);
@@ -87,15 +110,26 @@ export async function create(name, canvas, gl, input, signal) {
                     if (uniform.value?.isTexture && !uniform.value.isRenderTargetTexture) resources.add(uniform.value);
             }
         });
-        for (const resource of resources) resource.dispose();
+        for (const resource of resources) {
+            resource.dispose();
+            // Drop decoded backing stores even if a cached material or
+            // completed loader still references the disposed texture.
+            if (resource.isCanvasTexture && resource.image instanceof HTMLCanvasElement)
+                resource.image.width=resource.image.height=0;
+            if (resource.isTexture && !resource.isRenderTargetTexture) resource.image=null;
+        }
+        w.externalMaps.length=loading.length=0;
+        w.surfaceMaps.clear();
+        gpu.renderLists.dispose();
+        gpu.info.reset();
+        resources.clear();
         scene.clear();
-        if (Object.getOwnPropertyDescriptor(canvas,'worldState')?.get===readout) {
-            gpu.renderLists.dispose();
-            gpu.info.reset();
+        if (debug && globalThis.__worldDebug===debug) delete globalThis.__worldDebug;
+        if (readout && Object.getOwnPropertyDescriptor(canvas,'worldState')?.get===readout) {
             delete canvas.worldState;
         }
     };
-    let readout;
+    let readout, debug;
     try {
         // Let input and the compositor run between the CPU-heavy phases.
         // Map downloads start during the flight and overlap shader compilation.
@@ -103,51 +137,139 @@ export async function create(name, canvas, gl, input, signal) {
         await yieldFrame();
         if (signal.aborted) return;
         const spec = build(w,name);
+        // Some existing scenes replace w.dof during build.
+        w.dof.maxNearBlur=spec.maxNearBlur ?? w.dof.maxNearBlur ?? 0;
+        if (spec.maxFarBlur!=null) w.dof.maxFarBlur=spec.maxFarBlur;
         await yieldFrame();
         if (signal.aborted) return;
-        plant();
+        plant?.();
         const firstBatch=w.scene.children.length;
         flush();
         const cull=spec.partition?.(w.scene.children.slice(firstBatch));
         const control = navigation(camera,spec,blocked,input,w.spring,createTour(name,spec.views));
+        // Lock to an authored subject while framed. A free look hands focus
+        // back to the depth meter, even if the eye hasn't moved.
+        const forward=new T.Vector3(), aim=new T.Vector3();
+        w.subjectDistance=()=>{
+            const override=w.focusDistance?.value ?? w.focusDistance;
+            if (Number.isFinite(override) && override>0) return override;
+            camera.getWorldDirection(forward);
+            for (const {eye,at} of spec.views) {
+                if (aim.fromArray(eye).distanceToSquared(camera.position)>.0001) continue;
+                aim.fromArray(at).sub(camera.position);
+                if (aim.dot(forward)>.995*aim.length()) return aim.length();
+            }
+            return 0;
+        };
         const clearance = (x,y,z,pad=0) => ({
             blocked:blocked(x,y,z,true,pad), gap:y-spec.ground(x,z,y), ceiling:spec.ceiling
         });
         const petals = drift(w,spec);
-        // compileAsync polls the program handles. Even after Escape they
-        // must stay alive until both passes have stopped polling.
+        const assets = Promise.all(loading).then(() => {
+            if (!signal.aborted) report(92);
+        }, error => {
+            // HTTP failures have already exhausted their own retry policy.
+            // Never replay a malformed model or a failed texture validation.
+            throw Object.assign(new Error('Scene asset failed', {cause:error}), {assetFailure:true});
+        });
+        // compileAsync polls program handles. Even after Escape they must
+        // stay alive until both passes have stopped polling.
+        assets.catch(()=>{});
+        lighting.prepare(spec);
         await resolve.compile();
         if (signal.aborted) return;
+        report(0); // Shader compilation overlaps the downloads.
         signal.addEventListener('abort',dispose,{once:true});
-        await Promise.all(loading);
+        await assets;
         if (signal.aborted) return;
-        let scale=1, frames=0, elapsed=0, fps=0, frameCount=0, slow=0;
+        // r187 reuses a mutable depth material across renders. A mapless
+        // caster can otherwise resurrect the previous scene's disposed map.
+        // Keep opaque variants local and leave alpha cutouts to Three.
+        const solid=new T.MeshDepthMaterial(), mapped=new T.MeshDepthMaterial();
+        w.glbResources.add(solid);
+        w.glbResources.add(mapped);
+        // Some scene adapters replace materials or override atlas filters
+        // in a .then() after GLB preparation. Resolve the final bindings once.
+        const finalized=new Set();
+        scene.traverse(o=>{
+            if (o.material) for (const mat of [].concat(o.material)) {
+                if (finalized.has(mat)) continue;
+                finalized.add(mat);
+                w.finishSurface(mat);
+            }
+            if (!o.isMesh || !o.castShadow || o.customDepthMaterial) return;
+            const m=o.material;
+            if (Array.isArray(m) || m.alphaTest || m.alphaToCoverage || m.displacementMap) return;
+            o.customDepthMaterial=m.map ? mapped : solid;
+        });
+        report(94);
+        let scale=1, frames=0, elapsed=0, fps=0, frameCount=0, slow=0, stable=0;
         let pendingWidth=canvas.width, pendingHeight=canvas.height;
         const resize = () => {
             const width=canvas.clientWidth, height=canvas.clientHeight;
             if (!width || !height) return;
-            const dpr=Math.min(devicePixelRatio,1.65,Math.sqrt(2073600/(width*height)))*scale;
+            // RGBA16F + depth24 at 4x plus the resolved pair cost ~60 B/px
+            // before bloom, mirrors, shadows and the browser compositor.
+            const budget=w.ultra ? 1920*1080 : 1280*720;
+            const dpr=Math.min(devicePixelRatio,w.ultra ? 2 : 1.5,Math.sqrt(budget/(width*height)))*scale;
             // Avoid partial 8px tiles during adaptive resizing on Intel ANGLE.
             // Keep the original pixel size at full resolution.
-            const step=scale<1 ? (config.scaleStep || 1) : 1;
-            pendingWidth=Math.max(step,Math.round(width*dpr/step)*step);
-            pendingHeight=Math.max(step,Math.round(height*dpr/step)*step);
+            const step=!w.ultra && scale<1 ? (config.scaleStep || 1) : 1;
+            const round=w.ultra ? Math.floor : Math.ceil;
+            pendingWidth=Math.max(step,round(width*dpr/step)*step);
+            pendingHeight=Math.max(step,round(height*dpr/step)*step);
             const previousAspect=camera.aspect;
             camera.aspect=width/height;
             control.resize(previousAspect);
             camera.updateProjectionMatrix();
         };
         resize();
+        // Sample completed WebGL frames, not CSS dimensions or the scale
+        // scheduled for the next frame. Keep one real width/height pair.
+        let renderedScale=1, width=gl.drawingBufferWidth, height=gl.drawingBufferHeight;
+        let minScale=1, minResolution;
+        let baseline, firstChange;
+        const quality=()=>({
+            ultra:w.ultra, scale:renderedScale, resolution:[width,height],
+            shadowSize:w.sun.shadow.map?.width, frame:frameCount
+        });
+        const stats=()=>({
+            ...quality(), minScale, minResolution:minResolution?.slice(), firstChange
+        });
+        debug={
+            stats,
+            reset() {
+                baseline=quality();
+                firstChange=null;
+                minScale=renderedScale;
+                minResolution=frameCount ? [width,height] : undefined;
+                return stats();
+            }
+        };
+        globalThis.__worldDebug=debug;
         readout = () => {
             const mirrors = {};
             scene.traverse(o=>{if(o.userData.surface) mirrors[o.userData.surface]=o.userData.passes||0;});
-            return { name, position:camera.getWorldPosition(new T.Vector3()).toArray(),
+            return { name, ...stats(), samples:resolve.samples, ceiling:spec.ceiling,
+                position:camera.getWorldPosition(new T.Vector3()).toArray(),
                 yaw:camera.rotation.y,pitch:camera.rotation.x,fov:camera.fov,fly:control.fly,
-                frame:frameCount,fps,mirrors,calls:gpu.info.render.calls,triangles:gpu.info.render.triangles,
+                fps,mirrors,calls:gpu.info.render.calls,triangles:gpu.info.render.triangles,
                 motion:control.motion,tour:control.tour,act:control.act,duration:control.duration,light:lighting.read(),clearance,views:spec.views,
-                resolution:[canvas.width,canvas.height],...gpu.info.memory };
+                ...gpu.info.memory };
         };
         Object.defineProperty(canvas,'worldState',{get:readout,configurable:true});
+        // Poll without stalling the UI. Never queue another expensive
+        // shadow / reflection / HDR sequence behind an unfinished frame.
+        function ready() {
+            if (gl.isContextLost()) return false;
+            if (!pendingFrame) return true;
+            const status=gl.clientWaitSync(pendingFrame,0,0);
+            if (status===gl.TIMEOUT_EXPIRED) return false;
+            gl.deleteSync(pendingFrame);
+            pendingFrame=null;
+            if (status===gl.WAIT_FAILED) throw new Error('GPU sync failed');
+            return true;
+        }
         const render = (delta, preset) => {
             // setSize clears the drawing buffer. Resize only when we can
             // immediately replace its contents, including after a DPR change.
@@ -162,20 +284,42 @@ export async function create(name, canvas, gl, input, signal) {
             spec.update?.(w.clock.value,camera);
             petals(camera,dt);
             gpu.info.reset();
-            mirror.draw(lightChanged);
+            mirror.draw(lightChanged || gpu.shadowMap.needsUpdate);
             resolve.draw();
+            if (pendingFrame) gl.deleteSync(pendingFrame);
+            pendingFrame=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
             frameCount++;
-            if (frameCount<10) return;
+            renderedScale=scale;
+            width=gl.drawingBufferWidth;
+            height=gl.drawingBufferHeight;
+            minScale=Math.min(minScale,renderedScale);
+            if (!minResolution || width*height<minResolution[0]*minResolution[1])
+                minResolution=[width,height];
+            // Latch even a single mismatched frame between browser polls.
+            if (baseline && !firstChange && (width!==baseline.resolution[0] ||
+                height!==baseline.resolution[1] || renderedScale!==baseline.scale ||
+                w.ultra!==baseline.ultra || w.sun.shadow.map?.width!==baseline.shadowSize))
+                firstChange=quality();
+            if (frameCount<10 || delta>1) {
+                // A background tab or a suspended device is not a GPU sample.
+                elapsed=frames=slow=stable=0;
+                return;
+            }
             elapsed+=delta;
             frames++;
-            if (elapsed>=1.2) {
+            if (elapsed>=1) {
                 fps=frames/elapsed;
                 elapsed=frames=0;
-                // Avoid resizing the entire drawing buffer for an isolated
-                // shader upload or a momentary pass through dense foliage.
-                slow=fps<43 ? slow+1 : 0;
-                const next = T.MathUtils.clamp(scale+(slow>=2 || fps<30 ? -.12 : fps>57 ? .06 : 0),.56,1);
-                if (next!==scale) { scale=next; resize(); }
+                // Ultra reports FPS but never enters the adaptive scaler.
+                if (w.ultra) return;
+                // Each 5% step needs another three consecutive slow windows.
+                slow=fps<20 ? slow+1 : 0;
+                stable=fps>28 ? stable+1 : 0;
+                if (slow>=3 || stable>=3) {
+                    const next=T.MathUtils.clamp(Math.round(scale*20)+(slow>=3 ? -1 : 1),17,20)/20;
+                    slow=stable=0;
+                    if (scale!==next) { scale=next; resize(); }
+                }
             }
         };
         // Reuse the current camera, lighting and reflection textures. Rendering
@@ -206,8 +350,9 @@ export async function create(name, canvas, gl, input, signal) {
                 }
             }
         }
-        return {control,render,resize,redraw:resolve.draw,capture,spring:w.spring};
+        return {control,ready,render,resize,redraw:resolve.present,capture,spring:w.spring};
     } catch (error) {
+        batch.abort();
         dispose();
         throw error;
     } finally {

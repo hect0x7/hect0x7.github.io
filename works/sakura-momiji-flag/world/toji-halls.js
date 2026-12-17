@@ -1,4 +1,477 @@
 import * as T from 'three';
+import { loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
+
+// Each atlas island has five native pixels of colour extrusion. Stop the
+// trilinear footprint at the last safe mip, including on receding eaves.
+function finish(w,material,{fibre,basalt},tower,bakeMix=w.washMix) {
+    material.aoMapIntensity=.57;
+    material.normalScale.setScalar(1.35);
+    material.customProgramCacheKey=()=> 'toji-rtc';
+    material.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,{bakeMix,duskMix:w.duskMix,
+            fibre:{value:fibre},basalt:{value:basalt},tower:{value:tower?1:0}});
+        const varying='varying vec2 grainUv,metric; varying vec3 site,axis;\n';
+        shader.vertexShader='attribute vec2 _detail, _metric; '+varying+shader.vertexShader.replace(
+            '#include <project_vertex>',`
+                grainUv=_detail;
+                metric=_metric;
+                site=(instanceMatrix*vec4(position,1.)).xyz;
+                axis=normalize(transformedNormal*mat3(viewMatrix));
+                #include <project_vertex>`);
+        shader.fragmentShader=varying+`
+            uniform float bakeMix,duskMix,tower;
+            uniform sampler2D fibre, basalt;
+            // Relief is sampled in metres on rocks and along the original
+            // board axis on timber, independently of lightmap resolution.
+            float mineral(vec3 p, vec3 weight) {
+                return dot(vec3(texture2D(basalt,p.zy).r,texture2D(basalt,p.xz).r,
+                    texture2D(basalt,p.xy).r),weight);
+            }
+            vec4 chart(sampler2D page,vec2 st){
+                vec2 size=vec2(textureSize(page,0));
+                vec2 x=dFdx(st)*size, y=dFdy(st)*size;
+                float lod=.5*log2(max(1.,max(dot(x,x),dot(y,y))));
+                return textureLod(page,st,min(lod,size.x<1600.?1.:1.5));
+            }
+        `+shader.fragmentShader;
+        for(const chunk of ['map_fragment','normal_fragment_maps','roughnessmap_fragment',
+            'metalnessmap_fragment','aomap_fragment','emissivemap_fragment']) {
+            shader.fragmentShader=shader.fragmentShader.replace('#include <'+chunk+'>',
+                T.ShaderChunk[chunk].replaceAll('texture2D(','chart('));
+        }
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+            vec3 key=outgoingLight-totalEmissiveRadiance;
+            float up=normalize(axis).y;
+            vec3 skyBounce=diffuseColor.rgb*(.13+.15*ambientOcclusion)*vec3(1.,.85,.66);
+            // Low sun catches the tiles, then bounces into the timber brackets.
+            skyBounce+=diffuseColor.rgb*vec3(.37,.14,.029)*duskMix*ambientOcclusion*(.71-.29*up);
+            vec3 day=key*1.23+skyBounce;
+            vec3 flood=totalEmissiveRadiance*mix(vec3(1.,.88,.65),vec3(1.12,.97,.52),tower);
+            float rake=.81+.23*dot(normalize(axis),normalize(vec3(-.6,-.64,.5)));
+            float wash=mix(1.,rake+.21+.105*sin(site.y*1.07),tower);
+            // A grazing light reveals changes in the normal even where the
+            // baked emissive layer supplies nearly all the incident light.
+            vec3 relief=(normal-nonPerturbedNormal)*mat3(viewMatrix);
+            float closeUp=1.-smoothstep(10.,24.,length(vViewPosition));
+            wash*=1.+closeUp*clamp(dot(relief,vec3(-.33,-.51,.42)),-.32,.32);
+            vec3 dusk=key*.25+flood*wash;
+            vec3 wt=pow(abs(normalize(axis)),vec3(4.));
+            wt/=max(.01,wt.x+wt.y+wt.z);
+            float grain=1.;
+            if(grainUv.x<.24){
+                vec2 wood=vec2(grainUv.x/.22,(grainUv.y-.5)*12.);
+                if(tower<.5) wood=vec2(wood.x*11.,wood.y);
+                float ring=texture2D(fibre,wood).r;
+                if(dot(abs(metric),vec2(1.))>0.)
+                    ring=mix(ring,texture2D(fibre,metric).r,closeUp*.77);
+                grain=clamp(1.+(ring-.5)*1.85,.3,1.95);
+                dusk+=diffuseColor.rgb*vec3(.31,.16,.061)*(.3+ambientOcclusion);
+            } else if(grainUv.x>.5 && grainUv.x<.62) {
+                grain=.49+mineral(site*1.18,wt);
+                // The baked floodlight predates the overlapping clay courses.
+                // Restore the occlusion under each actual lip, fading subpixel seams.
+                float footprint=fwidth(metric.x);
+                if(metric.y<-.5) {
+                    float joint=abs(fract((metric.x-.009)/.368+.5)-.5)*.368;
+                    float shadow=1.-smoothstep(.003,.017+footprint*.38,joint);
+                    grain*=1.-.62*shadow*(1.-smoothstep(.016,.055,footprint));
+                }
+                dusk=dusk*vec3(.28,.34,.44)+vec3(.005,.009,.019)*max(0.,up);
+                day*=vec3(.74,.81,.95);
+            } else if(grainUv.x>.62 && grainUv.x<.79) {
+                vec3 p=site*1.24;
+                float fissure=mineral(p,wt);
+                grain=clamp((.18+1.57*fissure)*(.28+1.42*mineral(p*.29,wt)),.11,2.15);
+                dusk+=diffuseColor.rgb*vec3(.14,.095,.047)*ambientOcclusion;
+                dusk*=mix(.22,.85,smoothstep(.0,.45,site.y));
+                day*=.79;
+            } else if(grainUv.x>.8) {
+                dusk+=diffuseColor.rgb*vec3(.56,.37,.14)*(.37+.63*ambientOcclusion);
+                day+=diffuseColor.rgb*vec3(.42,.35,.25);
+            }
+            outgoingLight=mix(day,dusk,bakeMix)*grain;
+            #include <opaque_fragment>`);
+    };
+    // Decode the HDR atlas at full strength. Only bakeMix applies it.
+    material.emissiveIntensity=tower ? 4.45 : 5.0;
+    w.enhanceMicroDetail(material,{tile:.59,normal:.18,contrast:.39,roughness:.66,range:24});
+}
+
+function load(w,part,lods,textures) {
+    const tower=part==='tower';
+    return loadGlb(sceneAssetUrl('11_toji','toji-'+part+'.glb'),w,{
+        atlasCount:4,
+        requiredMaps:['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap'],
+        prepare(root,own) {
+            const batches=new Map(), materials=new Set(), meshes=[];
+            root.traverse(node=>{
+                if(!node.isMesh)return;
+                materials.add(node.material);
+                if(!batches.has(node.geometry))batches.set(node.geometry,[]);
+                batches.get(node.geometry).push(node);
+            });
+            // Keep all five roof layers independent, including rotated instances.
+            registerGlbColliders(root,w,{
+                cellSize:.5, filter:node=>tower || node.name.startsWith('Shoin'),
+                layer:node=>tower ? node.name.match(/TJ\D*(\d+)/)?.[1] : 'court'
+            });
+            assemble(w,batches,materials,tower,lods,textures,meshes,own);
+            return meshes;
+        }
+    });
+}
+
+// Keep the original, rotated GLB instances and the four baked atlas pages.
+// Work in prototype space. A corner has one spatial address but can have
+// several normals, tangents and lighting charts at the same location.
+function carvings(node) {
+    const source=node.geometry,attrs=source.attributes,ids=source.index.array;
+    const unit=node.scale.y;
+    const geo=new T.BufferGeometry(),faces=[],points=[],corners=[],unique=new Map();
+    const names=Object.keys(attrs), data=Object.fromEntries(names.map(k=>[k,[]]));
+    const vector=(a,i)=>new T.Vector3().fromBufferAttribute(a,i);
+    for(let i=0;i<attrs.position.count;i++) {
+        const p=vector(attrs.position,i),key=p.x+','+p.y+','+p.z;
+        if(!unique.has(key))unique.set(key,{p,id:i,axes:[]});
+        const corner=unique.get(key);
+        const n=vector(attrs.normal,i).normalize();
+        let axis=corner.axes.find(a=>a.dot(n)>.91);
+        if(!axis)corner.axes.push(axis=n);
+        corners[i]=corner;
+        points.push({p,n,axis});
+        for(const name of names) {
+            const attr=attrs[name];
+            for(let k=0;k<attr.itemSize;k++)data[name].push(attr.getComponent(i,k));
+        }
+    }
+    // Interpolate within one chart at a time. No sample can bridge a seam
+    // in the emissive, normal or occlusion atlas.
+    function add(p,n,a,b=a,c=a,u=0,v=0) {
+        const index=data.position.length/3;
+        p.toArray(data.position,index*3);
+        n.toArray(data.normal,index*3);
+        for(const name of names) {
+            if(name==='position'||name==='normal')continue;
+            const values=data[name],size=attrs[name].itemSize;
+            for(let k=0;k<size;k++)
+                values.push(values[a*size+k]*(1-u-v)+values[b*size+k]*u+values[c*size+k]*v);
+        }
+        return index;
+    }
+    // Group the islands by topological connectivity after welding the seams.
+    const root=c=>c.parent ? (c.parent=root(c.parent)) : c;
+    for(let i=0;i<ids.length;i+=3) {
+        const a=root(corners[ids[i]]);
+        for(let j=1;j<=2;j++) {
+            const b=root(corners[ids[i+j]]);
+            if(b!==a)b.parent=a;
+        }
+    }
+    const groups=new Set();
+    for(const corner of unique.values()) {
+        const g=root(corner);
+        if(!groups.has(g)) {
+            g.bounds=new T.Box3(); g.vertices=[];
+            groups.add(g);
+        }
+        g.bounds.expandByPoint(corner.p);
+        g.vertices.push(corner);
+        corner.group=g;
+    }
+    // Grain follows each individual timber, from the horizontal sash to
+    // the vertical balusters and the projecting heads of the brackets.
+    for(const g of groups) {
+        const d=g.bounds.getSize(new T.Vector3());
+        g.long=d.x>max(d.y,d.z)?0:d.y>d.z?1:2;
+        g.size=d.multiplyScalar(unit);
+    }
+    for(let i=0;i<points.length;i++) {
+        const {p,n}=points[i],g=corners[i].group,axis=g.long;
+        const a=(axis+1)%3,b=(axis+2)%3;
+        const across=abs(n.getComponent(a))>abs(n.getComponent(b)) ? b : a;
+        const end=abs(n.getComponent(axis))>.83;
+        data._metric[2*i]=p.getComponent(end?a:across)*unit*1.31+g.id*.173%1;
+        data._metric[2*i+1]=abs(data._detail[2*i]-.562)<.01 ? 0 :
+            p.getComponent(end?b:axis)*unit*1.31+g.id*.317%1;
+    }
+    const model={unit,groups,points,corners,data,ids,add,faces};
+    if(node.name.startsWith('Stone'))stoneCut(model);
+    else {
+        if(/Hongawara|Kawara/.test(node.name))tileCourses(model);
+        if(/Hongawara|Koran/.test(node.name))turnedTrim(model,node.name.includes('Koran'));
+        dressedEdges(model);
+    }
+    for(const name of names)
+        geo.setAttribute(name,new T.Float32BufferAttribute(data[name],attrs[name].itemSize));
+    geo.setIndex(faces);
+    geo.computeBoundingSphere();
+    return geo;
+}
+
+// Stamp the end tiles and turn a bronze collar around each rail finial.
+// Use a sample on the same fitting so the added relief shares its night bake.
+function turnedTrim({unit,groups,add,faces},rail) {
+    const profile=rail ? [[68,-5],[74,-2],[76,2],[75,7],[70,10],[63,11]]
+        : [[46,-2],[48,2],[50,4],[57,5],[61,3],[63,1],[67,1],[70,5],[76,6],[80,3],[81,-3]];
+    const count=28;
+    for(const {bounds,size,vertices} of groups) {
+        if(rail ? vertices.length!==30 || abs(size.x-.14)>.01
+            : vertices.length!==14 || abs(size.z-.118)>.008)continue;
+        const center=bounds.getCenter(new T.Vector3());
+        if(rail)center.y=bounds.min.y;
+        else center.z=bounds.max.z;
+        const sample=vertices.reduce((a,b)=>a.p.distanceToSquared(center)<b.p.distanceToSquared(center)?a:b);
+        for(let j=0;j<profile.length;j++) {
+            const [radius,h]=profile[j],a=profile[max(0,j-1)],b=profile[min(j+1,profile.length-1)];
+            const dr=b[0]-a[0],dh=b[1]-a[1];
+            for(let k=0;k<=count;k++) {
+                const angle=2*PI*k/count;
+                const dir=new T.Vector3(cos(angle),sin(angle),0);
+                const r=radius+(!rail && j<4?4*cos(7*angle):0);
+                const p=dir.clone().multiplyScalar(r),n=dir.multiplyScalar(-dh);
+                p.z=h; n.z=dr;
+                if(rail) {
+                    p.set(p.x,p.z,-p.y);
+                    n.set(-n.x,-n.z,n.y);
+                }
+                const i=add(p.multiplyScalar(.001/unit).add(center),n.normalize(),sample.id);
+                if(j && k) {
+                    if(rail)faces.push(i-count-2,i,i-1,i-count-2,i-count-1,i);
+                    else faces.push(i-count-2,i-1,i,i-count-2,i,i-count-1);
+                }
+            }
+        }
+    }
+}
+
+// The two roofs use pentagonal clay rolls. Recover their centre lines
+// directly from the baked stations, including the rising corners at the hips.
+function tileCourses({unit,groups,corners,data,ids,add,faces}) {
+    for(const g of groups) {
+        const {vertices,size}=g;
+        if(size.x>.15 || size.x<.09 || size.z<.16 || vertices.length%5 ||
+            abs(data._detail[2*g.id]-.562)>.01)continue;
+        vertices.sort((a,b)=>b.p.z-a.p.z);
+        const rings=[];
+        for(let k=0;k<vertices.length;k+=5) {
+            const ring=vertices.slice(k,k+5),center=new T.Vector3();
+            for(const v of ring)center.addScaledVector(v.p,.2);
+            const radius=ring.reduce((sum,v)=>sum+center.distanceTo(v.p)*.2,0);
+            const last=rings.at(-1);
+            const s=last?last.s+center.distanceTo(last.center)*unit:0;
+            const row={center,radius,s};
+            rings.push(row);
+            for(const v of ring) {
+                v.row=row;
+                v.radial=v.p.clone().sub(center).normalize();
+            }
+        }
+        g.tile=true;
+    }
+    for(let i=0;i<ids.length;i+=3) {
+        let a=ids[i],b=ids[i+1],c=ids[i+2];
+        if(!corners[a].group.tile)continue;
+        if(corners[a].row!==corners[b].row) {
+            if(corners[b].row===corners[c].row)[a,b,c]=[b,c,a];
+            else [a,b,c]=[c,a,b];
+        }
+        const A=corners[a],B=corners[b],C=corners[c],start=A.row,end=C.row;
+        if(start===end) { faces.push(a,b,c);continue; }
+        const side=A.radial.dot(C.radial)>B.radial.dot(C.radial);
+        const span=end.s-start.s;
+        const tangent=end.center.clone().sub(start.center).normalize().multiplyScalar(Math.sign(span));
+        const steps=[0,.5,1],pitch=.368;
+        // The leading lip overhangs the previous tile by 9 mm. Sample
+        // both shoulders of each joint rather than painting a dark line.
+        for(let row=Math.floor(min(start.s,end.s)/pitch);row<=ceil(max(start.s,end.s)/pitch);row++) {
+            for(const d of [.0,.009,.027]) {
+                const t=(pitch*row+d-start.s)/span;
+                if(t>.0001 && t<.9999 && abs(t-.5)>.0001)steps.push(t);
+            }
+        }
+        steps.sort((a,b)=>a-b);
+        let left,right,middle;
+        for(const t of steps) {
+            const s=start.s+t*span;
+            const d=(s+.000001)%pitch;
+            const lip=d<.009 ? .009-d : d<.027 ? d-.009 : .018*(pitch-d)/(pitch-.027);
+            const center=start.center.clone().lerp(end.center,t);
+            const radius=start.radius*(1-t)+end.radius*t+(.60*lip-.004)/unit;
+            function at(u) {
+                const radial=A.radial.clone().multiplyScalar(1-u-t)
+                    .addScaledVector(B.radial,u).addScaledVector(C.radial,t).normalize();
+                const position=center.clone().addScaledVector(radial,radius);
+                const n=radial.addScaledVector(tangent,d<.009?.36:d<.027?-.51:.03).normalize();
+                const id=add(position,n,a,b,c,u,t);
+                // This channel is otherwise used only on timber. Negative V
+                // marks the clay roll and U measures metres from the eave.
+                data._metric[2*id]=s;
+                data._metric[2*id+1]=-1;
+                return id;
+            }
+            const l=at(0),r=t===1?l:at(1-t),m=t<.5?at(side?.5:.5-t):side?r:l;
+            if(t>0) {
+                if(left!==middle)faces.push(left,middle,l);
+                if(l!==m)faces.push(middle,m,l);
+                if(middle!==right)faces.push(middle,right,m);
+                if(m!==r)faces.push(right,r,m);
+            }
+            left=l; right=r; middle=m;
+        }
+    }
+}
+
+// Small round-overs on the rafter tips, mitred rails, carved brackets,
+// lantern windows and canopy. Inset each face to its shoulder and roll both
+// sides to a common ridge, retaining hard transitions in the end grain.
+function dressedEdges({unit,points,corners,data,ids,add,faces}) {
+    for(let i=0;i<points.length;i++) {
+        const {p,axis}=points[i],corner=corners[i],{axes,group}=corner;
+        if(group.tile || axes.length<2)continue;
+        const {x,y,z}=group.size;
+        const bevel=min(.0055,.105*min(x,y,z))/unit;
+        const mean=new T.Vector3();
+        for(const n of axes)mean.add(n);
+        if(mean.lengthSq()<.01)continue;
+        const inset=mean.clone().addScaledVector(axis,-axis.dot(mean)).multiplyScalar(-bevel);
+        p.clone().add(inset).toArray(data.position,i*3);
+        const crest=p.clone().addScaledVector(mean,-.32*bevel);
+        points[i].lip=add(crest,mean.normalize(),i);
+    }
+    const edges=new Map();
+    for(let i=0;i<ids.length;i+=3) {
+        if(corners[ids[i]].group.tile)continue;
+        faces.push(ids[i],ids[i+1],ids[i+2]);
+        for(let j=0;j<3;j++) {
+            const a=ids[i+j],b=ids[i+(j+1)%3];
+            if(points[a].lip===undefined && points[b].lip===undefined)continue;
+            const x=corners[a].id,y=corners[b].id,key=min(x,y)*points.length+max(x,y);
+            if(!edges.has(key)) { edges.set(key,[a,b]);continue; }
+            const [c,d]=edges.get(key);
+            if(points[a].axis===points[d].axis && points[b].axis===points[c].axis)continue;
+            for(const [p,q] of [[a,b],[c,d]]) {
+                const u=points[p].lip??p,v=points[q].lip??q;
+                if(p!==u)faces.push(q,p,u);
+                if(q!==v)faces.push(q,u,v);
+            }
+        }
+    }
+}
+
+function stoneCut({points,corners,ids,add,faces}) {
+    // Project new vertices to the end tangent planes. Weld the displaced
+    // positions across chart boundaries while interpolating each UV island.
+    const edges=new Map(),positions=new Map();
+    function half(a,b) {
+        const key=min(a,b)*points.length+max(a,b);
+        if(edges.has(key))return edges.get(key);
+        const x=corners[a].id,y=corners[b].id,base=min(x,y)*points.length+max(x,y);
+        const {p,n}=points[a],q=points[b];
+        const normal=n.clone().add(q.n).normalize();
+        if(!positions.has(base)) {
+            const edge=q.p.clone().sub(p),mid=p.clone().lerp(q.p,.5);
+            mid.addScaledVector(n,-.12*n.dot(edge)).addScaledVector(q.n,.12*q.n.dot(edge));
+            mid.addScaledVector(normal,edge.length()*.038*sin(.00073*mid.x+.00043*mid.z)*cos(mid.y*.00063));
+            positions.set(base,mid);
+        }
+        const i=add(positions.get(base),normal,a,b,a,.5);
+        edges.set(key,i);
+        return i;
+    }
+    for(let i=0;i<ids.length;i+=3) {
+        const a=ids[i],b=ids[i+1],c=ids[i+2],d=half(a,b),e=half(b,c),f=half(c,a);
+        faces.push(a,d,f,b,e,d,c,f,e,d,e,f);
+    }
+}
+
+function assemble(w,batches,materials,tower,lods,textures,meshes,own){
+    for(const material of materials)finish(w,material,textures,tower);
+    for(const [geometry,nodes] of batches) {
+        const first=nodes[0];
+        geometry.setAttribute('_metric',new T.BufferAttribute(new Float32Array(2*geometry.attributes.position.count),2));
+        const near=w.ultra && /TJ0[34](Hongawara|Sori|Koran|Mitesaki|Shitomi)|Kawara|Kasuga|Wisteria|^Stone/.test(first.name)
+            ? carvings(first) : null;
+        if(near)own(near);
+        let material=first.material;
+        if(/Rice[ _]paper/.test(first.name)) {
+            // These twelve stone lanterns share the court atlas, but their
+            // paper windows light up before the architectural floodlights.
+            material=first.material.clone();
+            own(material);
+            finish(w,material,textures,tower,w.lampMix);
+        } else if(first.name.includes('Kusari')) {
+            // Projected chain diameter falls below a pixel at the far bank.
+            // Thicken the smooth wire radially with distance, preserving its anchors.
+            material=first.material.clone();
+            own(material);
+            material.customProgramCacheKey=()=> 'toji-wire';
+            material.onBeforeCompile=shader=>{
+                first.material.onBeforeCompile(shader);
+                shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+                    #include <project_vertex>
+                    float radius=clamp((-mvPosition.z-13.)*.00060,0.,.047);
+                    mvPosition.xyz+=normalize(transformedNormal)*radius;
+                    gl_Position=projectionMatrix*mvPosition;`);
+            };
+        }
+        const mesh=new T.InstancedMesh(near||geometry,material,nodes.length);
+        own(mesh);
+        mesh.name=first.name;
+        mesh.castShadow=mesh.receiveShadow=true;
+        geometry.computeBoundingSphere();
+        nodes.forEach((node,i)=>{
+            mesh.setMatrixAt(i,node.matrixWorld);
+            if(!tower && node.name.startsWith('Stone')) {
+                // Low, flat stepping stones may be crossed on foot. A sphere
+                // overestimates their height when the long axis is horizontal.
+                const box=new T.Box3().setFromObject(node,true);
+                const p=box.getCenter(new T.Vector3()), d=box.getSize(new T.Vector3());
+                if(Math.max(d.x,d.z)>.46) w.block(p.x,p.z,d.x*.84,d.z*.84,box.min.y,box.max.y);
+            }
+        });
+        mesh.computeBoundingSphere();
+        meshes.push(mesh);
+        const far=first.userData.farCount;
+        if(near || far<geometry.index.count)lods.push({mesh,far,near:true,tower,geometry,refined:near});
+    }
+}
+
+export function precinct(w) {
+    const lods=[];
+    const textures={
+        fibre:loadSurfaceTexture(sceneAssetUrl('11_toji','toji-cedar.webp'),w),
+        basalt:loadSurfaceTexture(sceneAssetUrl('11_toji','toji-basalt.webp'),w)
+    };
+    w.load(load(w,'tower',lods,textures));
+    w.load(load(w,'court',lods,textures));
+    // Solid interiors back up the measured exterior shells.
+    w.block(0,0,15.7,15.7,0,1.7);
+    w.block(0,0,11.7,11.7,1.7,36);
+    w.block(0,0,2.2,2.2,36,55.2);
+    w.block(22,51,20,13.4,0,5.6);
+    w.block(22,51,18,11.8,5.6,8.25);
+    w.block(10.2,55,3.8,5.6,3,3.65);
+    for(const x of [8.86,11.54])for(const z of [52.82,55,57.18])
+        w.block(x,z,.55,.55,.32,3.44);
+    w.indoor=(x,y,z)=>Math.abs(x)<6 && Math.abs(z)<6 || Math.abs(x-22)<10 && Math.abs(z-51)<6;
+    return camera=>{
+        const scale=Math.tan(camera.fov*Math.PI/360)*2;
+        let changed=false;
+        for(const o of lods) {
+            const distance=o.mesh.boundingSphere.center.distanceTo(camera.position)*scale;
+            const previous=o.near;
+            o.near=distance<(o.mesh.name.includes('Hongawara')?110:o.tower?75:37)*(o.near?1.08:1);
+            const detail=o.refined && o.near && distance<25*(o.mesh.geometry===o.refined?1.12:1);
+            const geometry=detail?o.refined:o.geometry;
+            if(previous===o.near && geometry===o.mesh.geometry)continue;
+            changed=true;
+            o.mesh.geometry=geometry;
+            o.mesh.geometry.setDrawRange(0,o.near?o.mesh.geometry.index.count:o.far);
+            o.mesh.visible=o.near || o.far>0;
+        }
+        if(changed)w.invalidateShadow();
+    };
+}
 
 const { abs, min, max, ceil, round, hypot, sin, cos, PI, atan2 } = Math;
 const palette = new WeakMap();
@@ -7,14 +480,20 @@ const palette = new WeakMap();
 // this contribution in scene-linear colour so the pond receives it too.
 function finishes(w) {
     if (palette.has(w)) return palette.get(w);
-    const origin = { value:new T.Vector3() };
+    const origin = { value:new T.Vector3(62,0,12) };
     function finish(color, intensity, texture = 'wood') {
         const map = texture ? w.texture(texture,1,1,true) : null;
         const mat = new T.MeshLambertMaterial({color,map});
-        if (texture==='tile') mat.defines={ KAWARA:1 };
+        if (texture==='tile') {
+            map.generateMipmaps=true;
+            map.minFilter=T.LinearMipmapLinearFilter;
+            map.anisotropy=16;
+            mat.defines={ KAWARA:1 };
+        }
         if (color===0xf4ca79) mat.defines={ GILT:1 };
         mat.onBeforeCompile = shader => {
-            shader.uniforms.night=w.night;
+            shader.uniforms.night=w.washMix;
+            shader.uniforms.duskMix=w.duskMix;
             shader.uniforms.origin=origin;
             shader.uniforms.wash={ value:intensity };
             shader.vertexShader='varying vec3 offset; uniform vec3 origin;\n'+shader.vertexShader
@@ -34,7 +513,7 @@ function finishes(w) {
                 .replace('#include <project_vertex>',`
                     #include <project_vertex>
                     offset=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz+cameraPosition-origin;`);
-            shader.fragmentShader='varying vec3 offset; uniform float night,wash;\n'+shader.fragmentShader
+            shader.fragmentShader='varying vec3 offset; uniform float night,wash,duskMix;\n'+shader.fragmentShader
                 .replace('#include <emissivemap_fragment>',`
                     vec3 n=normalize(normal*mat3(viewMatrix));
                     vec3 lamp=normalize(vec3(offset.x,-max(3.,.61*offset.y),offset.z));
@@ -46,7 +525,7 @@ function finishes(w) {
                     float lamps=length(vec2(max(p.x,p.y)-9.,min(p.x,p.y)-4.8));
                     float pool=.37+.67*exp(-lamps*lamps/(9.+offset.y*.84));
                     float bay=.5+.5*cos(.71*offset.x+.69*offset.z);
-                    float galleries=.078+.176*bay*exp(-.052*max(offset.y,0.));
+                    float galleries=.16+.33*bay*exp(-.052*max(offset.y,0.));
                     float strength=mix(galleries,(.58+.56*smoothstep(6.,36.,offset.y))*pool,tower);
                     // The tips catch the beam. The recessed mortises and the
                     // leeward face of each bracket fall into amber shadow.
@@ -61,16 +540,21 @@ function finishes(w) {
                         // Alternating concave pans and raised rolls, in metres on
                         // each pitch. Band-limit both courses at grazing angles.
                         vec2 tile=vMapUv*vec2(3.45,3.15);
-                        vec2 aa=1.-smoothstep(vec2(.27),vec2(.94),fwidth(tile));
+                        vec2 aa=(1.-smoothstep(vec2(.12),vec2(.48),fwidth(tile)))*
+                            (1.-smoothstep(29.,82.,length(vViewPosition)));
                         vec2 f=fract(tile);
                         float ridge=smoothstep(.63,.98,f.x)-smoothstep(.0,.19,f.x);
                         float seam=smoothstep(.0,.13,f.y);
                         float roll=pow(max(0.,cos(6.283*tile.x)),3.);
                         diffuseColor.rgb*=mix(1.,.97+.4*ridge+.87*roll,aa.x)*mix(1.,.51+.53*seam,aa.y);
-                        lantern=.13+aa.x*.49*roll;
+                        // The unlit side also reflects blue sky. Integrate the
+                        // positive cosine cubed over a period for subpixel rolls.
+                        roll=mix(.2122066,roll,aa.x);
+                        lantern=.13+.49*roll;
                         totalEmissiveRadiance+=night*vec3(.004,.011,.036)*(.41+roll)*(.4+.6*n.y);
                     #endif
-                    totalEmissiveRadiance+=diffuseColor.rgb*(.139*(1.-night)+vec3(1.,.76,.214)*wash*night*strength*lantern);`);
+                    vec3 bounce=vec3(.25,.095,.021)*duskMix*(.62-.38*n.y);
+                    totalEmissiveRadiance+=diffuseColor.rgb*(.139*(1.-night)+bounce+vec3(1.,.76,.214)*wash*night*strength*lantern);`);
         };
         return mat;
     }
@@ -354,113 +838,6 @@ function storey(build,a,b,base,eaves,width,rise,upper=false,hall=false) {
     }
 }
 
-function gallery(build,half,h) {
-    const {m,box,member,solid}=build;
-    box(m.oak,0,h-.233,0,2*half,.466,2*half);
-    solid(half,half,h-.49,h+.88);
-    for(let j=0;j<4;j++) {
-        const v=half-.124;
-        for(let i=0;i<9;i++) {
-            const r=i%3?.102:.176;
-            member(j,m.timber,v*(2*i/9-1),h+.409,v,r,.848,r);
-        }
-        for(const [dy,r] of [[-.172,.178],[.21,.09],[.74,.144]])
-            member(j,m.cypress,0,h+dy,v+.055,half*2+.113,r,.18);
-    }
-}
-
-// The sōrin is turned as one profile so even close aerial views see the
-// underside of all nine discs and the lotus mouldings below the jewel.
-function finial(w,build) {
-    const {m,point,rod,box,solid}=build;
-    const profile=[[0,41.16],[.8,41.16],[.96,41.74],[.98,41.97],[.81,42.15],[.52,42.35],
-        [.86,42.58],[.83,42.7],[.53,42.89],[.27,43]];
-    for(let i=0;i<9;i++) {
-        const h=43.23+.84*i,r=.907-.047*i;
-        profile.push([.235,h-.184],[r*.56,h-.106],[r,h],[r,h+.139],[r*.65,h+.195],[.235,h+.218]);
-    }
-    profile.push([.193,50.36],[.55,50.58],[.55,50.73],[.145,50.95],[.145,52.64],
-        [.486,52.94],[.465,53.08],[.216,53.26],[.158,53.57],[.335,53.81],[.295,54.07],
-        [.128,54.23],[.237,54.48],[.184,54.67],[0,55]);
-    const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),24);
-    const mast=w.mesh(geo,m.gilt);
-    mast.position.set(...point(0,0,0));
-    for(let j=0;j<8;j++) {
-        const a=PI*j/4;
-        const p=(r,h)=>[r*cos(a),h,r*sin(a)];
-        rod(m.gilt,p(.72,42.73),p(.421,50.63),.04);
-        rod(m.gilt,p(.195,50.56),p(.482,51.07),.057);
-        rod(m.gilt,p(.482,51.07),p(.482,52.41),.057);
-        rod(m.gilt,p(.482,52.41),p(.16,53.09),.057);
-    }
-    box(m.bronze,0,41.26,0,2.56,.52,2.56);
-    box(m.gilt,0,41.54,0,2.43,.23,2.43);
-    solid(1.29,1.29,40.93,41.69);
-    solid(.99,.99,41.66,50.4);
-    solid(.5,.5,50.38,55);
-}
-
-export function pagoda(w,x,z,y,angle=0) {
-    const build=structure(w,x,z,y,angle,1);
-    const {m,foundation,roof,finish,rod,side,point}=build;
-    m.origin.value.set(x,y,z);
-    const ground=foundation(7.4,7.4,6,.4,.181);
-    const heights=[8.18,14.42,21.06,27.62,34.12];
-    const wall=i=>5.1-.4*i;
-    let last,base=1.086;
-    for(let i=0;i<5;i++) {
-        const h=heights[i];
-        const a=wall(i), width=11.28-.475*i, rise=i===4?7.62:7.25;
-        if(i) gallery(build,a+1.08,base);
-        storey(build,a,a,base,h,width,rise,i>0);
-        // Terminate each pitched tile course below the next gallery, leaving
-        // clearance for the ridge rolls beneath the level perimeter deck.
-        const {tip,seat}=roof(h,width,width,rise,i===4?0:(wall(i+1)+.905)/width);
-        if(last) for(let j=0;j<4;j++) {
-            rod(m.wire,side(j,...last),side(j,width,tip,width),.087);
-            for(let k=0;k<5;k++) {
-                const t=(k+.5)/5, d=last[0]+t*(width-last[0]);
-                const [x,h,z]=point(...side(j,d,last[1]+t*(tip-last[1]),d));
-                w.block(x,z,.266,.266,h-.72,h+.72);
-            }
-        }
-        base=seat;
-        last=[width,tip,width];
-    }
-    finial(w,build);
-    finish();
-    return {ground};
-}
-
-// A small lakeside sub-temple. The plaster transoms, exposed rafter tails
-// and sliding cedar screens wrap around the visible return of the building.
-function lodge(w,y) {
-    const {m,box,member,roof,solid,foundation,finish}=structure(w,25.3,14,y,-.76,1);
-    const ground=foundation(5.44,3.14,2,.31,.18,2.47);
-    solid(5.12,2.89,.36,5.49);
-    box(m.shadow,0,2.94,0,10.1,5.16,5.62);
-    for(let side=0;side<4;side++) {
-        const half=side%2 ? 2.79:5.02, front=side%2 ? 5.02:2.79;
-        const count=side%2 ? 3:5, bay=half*2/count;
-        const beam=(material,u,h,v,a,b,d)=>member(side,material,u,h,front+v,a,b,d);
-        beam(m.white,0,3.91,.037,2*half,1.03,.13);
-        for(let i=0;i<count;i++) {
-            const u=(i+.5)*bay-half;
-            beam(m.timber,u-bay*.5,2.48,.15,.19,4.36,.29);
-            const screen=i===1 || i===count-2;
-            beam(screen?m.shadow:m.oak,u,1.91,.04,bay-.14,2.79,.11);
-            for(let j=-5;j<=5;j++)
-                beam(screen?m.timber:m.shadow,u+j*bay/12,1.91,.134,screen?.048:.016,2.73,.048);
-            if(screen) for(let k=0;k<7;k++) beam(m.timber,u,.61+k*.421,.164,bay-.18,.044,.085);
-        }
-        for(const h of [.51,3.34,4.36,4.74]) beam(m.oak,0,h,.15,2*half+.43,.18,.29);
-        for(let i=0;i<2*count;i++) beam(m.timber,(i+.5)*bay*.5-half,4.57,.22,.23,.37,.51);
-    }
-    roof(5.29,6.33,4.12,2.91,0,3.71,true);
-    finish();
-    return {ground};
-}
-
 function hall(w,x,z,y,scale=1,kind='annex') {
     const build=structure(w,x,z,y,PI,scale);
     const {m,foundation,roof,box,solid,finish}=build;
@@ -557,7 +934,9 @@ function enclosure(w,y) {
     }
     wall(0,-57.4,43,-96);
     wall(0,59,159.4,-96);
-    wall(0,-57.4,159.4,120);
+    wall(0,-57.4,46,120);
+    wall(0,56,159.4,120);
+    gate(w,51,120,y,0,.66);
     wall(1,-96,-13.75,-57);
     wall(1,-6.25,52,-57);
     wall(1,62,120,-57);
@@ -575,15 +954,42 @@ function enclosure(w,y) {
     wall(0,126,149,16);
 }
 
-export function precinct(w,y) {
+
+// Keep the new Blender court clear of the old central axis.
+export function outerCourt(w,y) {
     enclosure(w,y);
-    // South to north: Nandaimon, Kondō, Kōdō, Jikidō on one axis.
-    return [
-        pagoda(w,7,-55,y,-.36),
-        lodge(w,y),
-        hall(w,51,-41,y,1,'kondo'), hall(w,51,12,y,1,'kodo'),
-        hall(w,51,73,y,1.38),
-        hall(w,121,75,y,1.17), hall(w,120,41,y,.84),
-        hall(w,120,-37,y,1.19), hall(w,-28,79,y,.72)
+    const halls=[
+        hall(w,62,-41,y,1,'kondo'), hall(w,62,12,y,1,'kodo'),
+        hall(w,62,73,y,1.38), hall(w,121,75,y,1.17),
+        hall(w,120,41,y,.84), hall(w,120,-37,y,1.19), hall(w,-30,-56,y,.81)
     ];
+    const m=finishes(w);
+    // Covered passages along the western and southern garden walls.
+    function passage(x,z,length,angle) {
+        const {box,solid,point}=structure(w,x,z,y,angle,1);
+        const bays=round(length/3);
+        for(const side of [-1,1]) {
+            box(m.tile,0,3.99,side*1.06,length+.63,.18,2.29,.37*side);
+            box(m.oak,0,3.36,side*1.46,length+.33,.23,.29);
+            for(let i=0;i<=bays;i++) {
+                const u=length*(i/bays-.5),v=side*1.42;
+                box(m.stone,u,.1,v,.46,.35,.46);
+                box(m.timber,u,1.79,v,.25,3.26,.25);
+                box(m.cypress,u,3.13,v,.64,.21,.42);
+                const [a,,b]=point(u,0,v);
+                w.block(a,b,.32,.32,0,3.8);
+                if(side>0) box(m.oak,u,3.39,0,.24,.21,4.24);
+            }
+        }
+        box(m.tile,0,4.45,0,length+.82,.28,.34);
+        solid(length/2,2.2,3.24,4.6);
+    }
+    passage(-42,35,111,PI/2);
+    passage(-4,106,76,0);
+    return (x,z)=>{
+        for(const b of halls) {
+            const level=b.ground(x,z);
+            if(level!==undefined) return level;
+        }
+    };
 }

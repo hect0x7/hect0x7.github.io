@@ -3,8 +3,12 @@ import * as T from 'three';
 // Project the local textures in metres, independently on every face of the
 // instanced boxes. Keep joinery and brick courses the same size on short and
 // long buildings. Filter the joints to their mean colour in oblique views.
-function finish(w, name, color, detail = '') {
+export function finish(w, name, color, detail = '') {
     const mat = new T.MeshLambertMaterial({map:w.texture(name,1,1,true), color});
+    if(detail===lattice) {
+        mat.normalMap=w.texture('wood-n',3,1);
+        mat.normalScale=new T.Vector2(.56,.38);
+    }
     mat.customProgramCacheKey = () => name + detail;
     mat.onBeforeCompile = shader => {
         const varyings = 'varying vec2 metres, originUV;\n';
@@ -39,7 +43,7 @@ function finish(w, name, color, detail = '') {
 }
 
 // Stretcher and header courses, with individual fired faces and worn mortar.
-const masonry = `
+export const masonry = `
     vec2 p=metres+vec2(originUV.x*7.,0.)+.0036*(grain.rb-.5);
     p.y/=.079;
     float header=mod(floor(p.y),2.);
@@ -77,6 +81,8 @@ const lattice = `
     vec2 p=metres/vec2(.082,.49);
     float frame=joints(p,vec2(.335,.467));
     diffuseColor.rgb=mix(diffuseColor.rgb,grain*vec3(.128,.081,.053),frame);
+    float occlusion=1.-.36*joints(p,vec2(.284,.433));
+    diffuseColor.rgb*=occlusion;
     diffuseColor.rgb*=(.67+.36*originUV.x)*(1.-.4*smoothstep(.74,1.,vMapUv.y));
 `;
 
@@ -100,7 +106,7 @@ function ornaments(w, geometry, material) {
     };
 }
 
-function sugidama(w) {
+export function sugidama(w) {
     // A moss-dark core with individual sprigs pointing out of the bundle.
     // Radial normals keep the lighter tips visible against the underside.
     const core=new T.IcosahedronGeometry(.913,4);
@@ -137,7 +143,7 @@ function sugidama(w) {
 
 // The three strips share one dye pattern. Leave small openings between
 // the folds so the wooden doors show through at oblique angles.
-function noren(w) {
+export function noren(w) {
     const p=[],st=[],index=[];
     for(let j=0;j<3;j++) for(let row=0;row<4;row++) for(let i=0;i<=9;i++) {
         const u=(j+.02+.96*i/9)/3,v=row/3,k=p.length/3;
@@ -408,4 +414,218 @@ export function houses(w) {
             put(mint?stone:dark,4,h+2*pitch,u+sign*.043,.173,pitch*4,.132);
         }
     };
+}
+
+// The back streets use one set of instanced wall, roof and paving batches.
+// Coordinates u,v follow and cross a parcel, so the ridge can turn a corner.
+export function backstreets(w,town,mint,shipping,level) {
+    const r=w.rng, sides=[-1,1];
+    const road=finish(w,'stone',mint?0x777575:0x898070,blocks);
+    const pediments=[],coords=[];
+    const kerb=finish(w,'stone',0xd8cbb0,blocks);
+    const yard=finish(w,'soil',0xc0ac8e), cedar=finish(w,'wood',0x55423a,planks);
+    const walls=[0xe0d4ba,0xb3987d,0xd7c7ab,0x948270].map(c=>finish(w,'plaster',c));
+    const roofs=[0x44454a,0x586068,0x485356,0x6e6560].map(c=>finish(w,'tile',c,kawara));
+    const trim=finish(w,'wood',0x574134), screen=finish(w,'paper',0xac987b,lattice);
+    const offices=[0xb6ab9b,0xa88b76,0x7f8585,0xc7bfae].map(color=>finish(w,'stone',color,`
+        vec2 p=metres/vec2(mix(1.23,2.17,originUV.x),3.15);
+        vec2 frame=originUV.y>.63?vec2(.472,.425):originUV.x>.45?vec2(.31,.268):vec2(.446,.31);
+        float pane=1.-joints(p,frame);
+        vec3 sky=mix(vec3(.056,.086,.101),vec3(.18,.25,.29),tintAt(floor(p)+originUV));
+        diffuseColor.rgb=mix(diffuseColor.rgb,sky,pane*.94);
+        diffuseColor.rgb*=.84+.16*smoothstep(.09,.35,fract(p.y));
+    `));
+    function tower(x,z,b,dx,dz,storeys) {
+        const h=storeys*3.15, office=offices[Math.floor(r()*4)];
+        w.box(office,x,b+h/2,z,dx,h,dz);
+        w.block(x,z,dx,dz,b,b+h+.52);
+        w.box(kerb,x,b+h,z,dx+.22,.25,dz+.22);
+        for(const k of sides) {
+            w.box(road,x+k*dx*.49,b+h+.27,z,.18,.55,dz);
+            w.box(road,x,b+h+.27,z+k*dz*.49,dx,.55,.18);
+            for(const j of sides) w.box(kerb,x+k*(dx*.5-.19),b+h*.5,z+j*(dz*.5-.22),.52,h,.62);
+            if(storeys%3===1) for(let j=1;j<storeys;j++)
+                w.box(road,x+k*(dx*.5+.22),b+j*3.15,z,.58,.29,dz*.72);
+        }
+        const variant=Math.abs(Math.floor(z*11+x*7))%5;
+        if(variant===0) {
+            // A timber pergola over the roof terrace.
+            w.box(cedar,x,b+h+.16,z,dx*.72,.16,dz*.69);
+            for(const k of sides) {
+                w.box(trim,x+dx*.32*k,b+h+.85,z,.13,1.37,dz*.59);
+                w.box(kerb,x+dx*.32*k,b+h+1.53,z,.37,.18,dz*.63);
+            }
+            for(let i=-3;i<=3;i++) w.box(trim,x,b+h+1.71,z+dz*i*.094,dx*.71,.16,.22);
+            return;
+        }
+        if(variant===1) {
+            w.box(road,x,b+h+.41,z-dz*.22,dx*.84,.71,dz*.41);
+            for(let k=0;k<4;k++) w.box(roofs[1],x,b+h+1.02,z-dz*.22+(k-1.5)*dz*.09,dx*.78,.1,dz*.085,.34);
+            return;
+        }
+        if(variant===2) {
+            w.box(office,x,b+h+1.57,z+dz*.18,dx*.84,3.15,dz*.52);
+            w.box(road,x,b+h+3.21,z+dz*.18,dx*.85,.19,dz*.54);
+            w.block(x,z+dz*.18,dx*.85,dz*.54,b+h,b+h+3.31);
+            return;
+        }
+        if(storeys%2) {
+            w.box(office,x-dx*.16,b+h+1.57,z,dx*.53,3.15,dz*.77);
+            w.box(road,x-dx*.16,b+h+3.21,z,dx*.55,.19,dz*.79);
+            w.block(x-dx*.16,z,dx*.55,dz*.79,b+h,b+h+3.31);
+        } else w.box(road,x-dx*.22,b+h+1,z,dx*.38,2,dz*.39);
+        for(let j=-1;j<=1;j++) {
+            w.box(kerb,x+dx*.24,b+h+.58,z+j*1.81,1.64,.94,1.39);
+            w.box(cedar,x+dx*.24,b+h+1.08,z+j*1.81,1.14,.07,.89);
+        }
+    }
+    function wing(x,z,b,dx,dz,h,turn,store) {
+        const width=turn?dz:dx,len=turn?dx:dz, slope=.32+r()*.17;
+        const roof=roofs[Math.floor(4*r())], run=width*.5+.45;
+        const wall=walls[Math.floor(r()*walls.length)];
+        function put(m,u,y,v,a,height,c,pitch=0) {
+            w.box(m,x+(turn?v:u),b+y,z+(turn?-u:v),a,height,c,0,turn?Math.PI/2:0,pitch);
+        }
+        put(wall,0,h*.5,0,width,h,len);
+        put(cedar,0,1.39,0,width+.11,2.78,len+.11);
+        put(road,0,.19,0,width+.19,.38,len+.19);
+        const peak=h+slope*width*.5;
+        w.block(x,z,dx+.15,dz+.15,b,b+peak+.18);
+        for(const k of sides) {
+            put(roof,k*run*.5,peak-run*.5*slope,0,run*Math.hypot(1,slope),.24,len+.76,-k*Math.atan(slope));
+            put(trim,k*run,h-.21,0,.14,.23,len+.86);
+            put(roof,k*(width*.5+.34),2.94,0,.96,.14,len+.39,-k*.32);
+            put(screen,k*(width*.5+.081),1.57,0,.09,1.52,len*.68);
+            if(h>4.9) put(store?cedar:screen,k*(width*.5+.05),h-1.17,0,.12,1.1,len*(store?.31:.8));
+            for(let j=-2;j<=2;j++) put(trim,k*(width*.5+.15),1.48,j*len*.22,.13,2.94,.16);
+            // Match the exact rake of the roof instead of stepping boxes.
+            const end=k*(len*.5-.024);
+            for(const [u,y] of [[-width*.5,h-.024],[width*.5,h-.024],[0,peak]]) {
+                pediments.push(x+(turn?end:u),b+y,z+(turn?-u:end));
+                coords.push(u*.42,y*.42);
+            }
+            for(const f of sides) {
+                put(screen,f*width*.237,h-1.26,k*(len*.5+.048),width*.22,1.24,.113);
+                put(roof,f*width*.237,h-.52,k*(len*.5+.19),width*.26,.106,.54);
+            }
+            put(cedar,0,1.27,k*(len*.5+.071),width*.44,2.47,.101);
+            put(trim,0,h-.07,k*(len*.5+.03),width,.17,.17);
+        }
+        put(roof,0,peak+.13,0,.36,.32,len+1);
+        if(store) {
+            put(cedar,0,peak+.21,0,1.25,.86,len*.41);
+            put(roof,0,peak+.69,0,1.67,.2,len*.45);
+        }
+    }
+    function sideCanal(x,b) {
+        const m=new T.MeshStandardMaterial({color:0x386b63,roughness:.19,metalness:.24,
+            normalMap:w.texture('haze',3,92),normalScale:new T.Vector2(.14,.18)});
+        const surface=w.mesh(new T.PlaneGeometry(5.2,320).rotateX(-Math.PI/2),m,false);
+        surface.position.set(x,.06,0);
+        m.onBeforeCompile=s=>{
+            s.uniforms.flow=w.clock;
+            s.vertexShader='uniform float flow;\n'+s.vertexShader.replace('#include <uv_vertex>',
+                '#include <uv_vertex>\nvNormalMapUv.y+=.039*flow;');
+        };
+        for(const k of sides) {
+            w.box(road,x+k*2.63,b*.5,0,.43,b+.14,320);
+            w.box(kerb,x+k*2.63,b+.09,0,.57,.15,320);
+            w.block(x+k*2.63,0,.46,320,-.5,b+.13);
+            w.box(road,x,b*.5,k*159.9,5.1,b,.35);
+        }
+    }
+    for(const s of sides) {
+        const b=level(s),canal=shipping&&s>0;
+        const lanes=mint?(s<0?[59,83,111,142,171]:[30,56,86,117,148,177]):
+            shipping?[27,50,60,85,114,142]:[25,48,73,99];
+        const width=mint?5.8:3.1;
+        const cross=[-145];
+        while(cross.at(-1)<112) cross.push(cross.at(-1)+32+18*r());
+        if(canal) {
+            sideCanal(55,b);
+            w.branchCrossings=cross;
+        }
+        for(const a of lanes) {
+
+            const u=s*a;
+            w.box(road,u,b-.035,0,width,.14,310);
+            for(const k of sides) w.box(kerb,u+k*width*.49,b+.036,0,.23,.06,310);
+            if(mint) for(let z=-150;z<155;z+=6) w.box(kerb,u,b+.044,z,.102,.016,2.6);
+        }
+        const end=lanes.at(-1),begin=mint?(s<0?54:21):shipping?25:23;
+        for(const v of cross) {
+            w.box(road,s*(end+begin)*.5,b-.036,v,end-begin,.19,width);
+            for(const k of sides) w.box(kerb,s*(begin+end)*.5,b+.064,v+k*width*.49,end-begin,.08,.19);
+            if(canal) for(const k of sides) {
+                const z=v+k*width*.45;
+                w.box(road,55,b-.15,z,5.48,.45,.35);
+                w.box(kerb,55,b+.67,z,5.64,.13,.18);
+                w.block(55,z,5.64,.21,b,b+.74);
+                for(let i=-3;i<=3;i++) w.box(road,55+i*.89,b+.36,z,.16,.81,.16);
+            }
+        }
+        for(let i=1;i<lanes.length;i++) {
+            if(shipping && i===2) {
+                if(!canal) for(let z=-146;z<150;z+=5) town.tree('sakura',-55,b,z,7+r()*2,0xffd7cf);
+                continue;
+            }
+            const start=lanes[i-1]+width/2, depth=lanes[i]-width/2-start;
+            for(let j=1;j<cross.length;j++) {
+                const lo=cross[j-1]+width/2,hi=cross[j]-width/2;
+                const court=!mint && !shipping && i===1 && (s>0?[-49,72]:[36]).some(z=>z>=lo-4&&z<=hi+4);
+                const mid=s*(start+depth*.5);
+                if(court || (!mint && i===lanes.length-1 && r()<.57)) {
+                    for(let z=lo+3;z<hi-1;z+=4) for(let u=start+3;u<start+depth-1;u+=4) {
+                        if(court && u<40) continue;
+                        town.tree('cedar',s*u,b,z+r()*2,7+r()*10,0x406043);
+                    }
+                    continue;
+                }
+                const cut=lo+(hi-lo)*(.365+.27*r());
+                w.box(road,mid,b-.05,cut,depth,.16,1.79);
+                for(const [a,v] of [[lo,cut-.89],[cut+.89,hi]]) {
+                    const length=v-a,z=(v+a)*.5;
+                    w.box(yard,mid,b-.057,z,depth,.14,length);
+                    if(mint && i===1 && (s>0 && Math.abs(z-32)<19 || r()<.29)) {
+                        for(let t=0;t<14;t++) {
+                            const pink=t%3;
+                            w.tree(pink?'sakura':'cedar',mid+(r()-.5)*depth,b,z+(r()-.5)*length,
+                                6+r()*5,pink?0xffdcdf:0x475a3c,0);
+                        }
+                        continue;
+                    }
+                    if(mint && (i>2 || r()<.53)) {
+                        for(const k of sides) w.tree('cedar',mid+k*(depth*.5-.58),b,z,6+r()*4,0x4a6342,0);
+                        const stories=2+Math.floor(r()*(i===1?3:i*2.5));
+                        tower(mid,z,b,depth*(.57+.3*r()),length-2.84,stories);
+                        continue;
+                    }
+                    const front=start+1.25+r()*2.3, dx=6.5+r()*2.63;
+                    const store=shipping && r()<.71;
+                    wing(s*(front+dx*.5),z,b,dx,Math.min(17,length-2.33),(store?6.6:4.89)+r()*2.16,r()<.36,store);
+                    const back=start+depth-3.78;
+                    if(back-front-dx>3.7)
+                        wing(s*back,z-length*.14,b,5.16,length*.52,3.13+r()*1.25,true,false);
+                    const fence=s*(start+depth-.4);
+                    w.box(shipping?cedar:walls[0],fence,b+.93,z,.25,1.86,length-.27);
+                    w.box(roofs[0],fence,b+1.91,z,.58,.21,length-.13);
+                    w.block(fence,z,.33,length-.27,b,b+2);
+                    for(const k of sides) {
+                        const edge=z+k*(length*.5-.2);
+                        w.box(cedar,mid,b+.71,edge,depth-.91,1.42,.19);
+                        w.box(roofs[1],mid,b+1.48,edge,depth-.69,.14,.38);
+                        w.block(mid,edge,depth-.91,.25,b,b+1.56);
+                    }
+                    const tree=s*(back-1.66),pink=r()<.38;
+                    w.tree(pink?'sakura':'cedar',tree,b,z+length*.32,5.2+r()*3.45,pink?0xffdddc:0x38523b,0);
+                    if(r()<.72) w.tree('cedar',s*(start+.85),b,z+length*.36,4.22+r()*4.13,0x4b673d,0);
+                }
+            }
+        }
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pediments,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
+    g.computeVertexNormals();
+    w.mesh(g,new T.MeshLambertMaterial({color:0xb49c83,map:w.texture('plaster',1,1,true),side:T.DoubleSide}));
 }

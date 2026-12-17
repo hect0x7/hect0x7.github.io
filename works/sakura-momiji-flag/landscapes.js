@@ -1,44 +1,111 @@
-import { createSoundscape } from './world/soundscape.js?v=89';
-import { savePostcard } from './world/postcard.js?v=89';
+import { foreground, loadModule } from './world/loading.js?v=109';
+import { createSoundscape } from './world/soundscape.js?v=109';
+import { savePostcard } from './world/postcard.js?v=109';
 
 // The photo stays in the story. All walks share one WebGL context.
 const places = {
-    osakaMint: { badge:'02　OSAKA' },
-    philosophy: { badge:'03　KYOTO' },
-    fushimi: { badge:'04　KYOTO' },
-    funakawa: { badge:'05　TOYAMA' },
-    sumaura: { badge:'06　KOBE' },
-    yoshino: { badge:'07　NARA' },
+    osakaMint: {
+        badge:'02　OSAKA', moods:['dawn','dusk','night'],
+        times:{
+            zh:['晨光','暮金','夜樱'],
+            ja:['朝の光','夕映え','夜桜'],
+            en:['Morning','Golden hour','Night sakura']
+        }
+    },
+    philosophy: {
+        badge:'03　KYOTO', moods:['dusk','dawn','night'],
+        times:{
+            zh:['暮色','晨光','夜樱'],
+            ja:['夕暮れ','朝の光','夜桜'],
+            en:['Sunset','Morning','Night sakura']
+        }
+    },
+    fushimi: {
+        badge:'04　KYOTO', moods:['dusk','dawn','night'],
+        times:{
+            zh:['暮金','晨光','夜灯'],
+            ja:['夕映え','朝の光','宵灯り'],
+            en:['Golden hour','Morning','Night lanterns']
+        }
+    },
+    funakawa: {
+        badge:'05　TOYAMA', moods:['dawn','dusk','blue'],
+        times:{
+            zh:['晨光','夕照','暮蓝'],
+            ja:['朝の光','夕映え','薄暮'],
+            en:['Morning','Sunset','Blue hour']
+        }
+    },
+    sumaura: {
+        badge:'06　KOBE', moods:['dusk','dawn','blue'],
+        times:{
+            zh:['夕照','晨光','暮蓝'],
+            ja:['夕映え','朝の光','薄暮'],
+            en:['Sunset','Morning','Blue hour']
+        }
+    },
+    yoshino: {
+        badge:'07　NARA', moods:['dawn','dusk','blue'],
+        times:{
+            zh:['晨光','夕照','暮蓝'],
+            ja:['朝の光','夕映え','薄暮'],
+            en:['Morning','Sunset','Blue hour']
+        }
+    },
     kawaguchi: {
-        badge:'09　YAMANASHI',
+        badge:'09　YAMANASHI', moods:['dawn','dusk','blue'],
         times:{
             zh:['晴朗晨光','夕阳金辉','暮蓝微光'],
             ja:['朝の光','黄金の夕暮れ','薄暮'],
             en:['Clear morning','Golden hour','Blue hour']
         }
     },
-    kiyomizu: { badge:'10　KYOTO' },
-    rurikoin: { badge:'11　KYOTO' },
-    arashiyama: { badge:'12　KYOTO' },
-    toji: {
-        badge:'13　KYOTO',
+    kiyomizu: {
+        badge:'10　KYOTO', moods:['dusk','noon','night'],
         times:{
-            zh:['暮蓝夜灯','晴昼','夕照'],
-            ja:['宵のライトアップ','昼晴れ','夕映え'],
-            en:['Illumination','Daylight','Golden hour']
+            zh:['黄昏','白昼','夜灯'],
+            ja:['黄昏','昼晴れ','夜灯り'],
+            en:['Sunset','Daylight','Night illumination']
+        }
+    },
+    rurikoin: {
+        badge:'11　KYOTO', moods:['noon','dusk','night'],
+        times:{
+            zh:['晴昼','暮金','夜灯'],
+            ja:['昼晴れ','夕映え','宵灯り'],
+            en:['Daylight','Golden hour','Night illumination']
+        }
+    },
+    arashiyama: {
+        badge:'12　KYOTO', moods:['dusk','noon','night'],
+        times:{
+            zh:['夕照','晴昼','夜灯'],
+            ja:['夕映え','昼晴れ','宵灯り'],
+            en:['Sunset','Daylight','Night']
+        }
+    },
+    toji: {
+        badge:'13　KYOTO', moods:['blue','dawn','dusk'],
+        times:{
+            zh:['暮蓝夜灯','晨光','夕照'],
+            ja:['宵のライトアップ','朝の光','夕映え'],
+            en:['Illumination','Morning light','Golden hour']
         }
     },
     miyajima: {
-        badge:'14　HIROSHIMA',
+        badge:'14　HIROSHIMA', moods:['dusk','noon','blue'],
         times:{
-            zh:['晚霞','晴昼','暮蓝'],
-            ja:['夕焼け','昼晴れ','薄暮'],
+            zh:['晚霞','晴昼','暮蓝夜灯'],
+            ja:['夕焼け','昼晴れ','薄暮の灯り'],
             en:['Sunset','Daylight','Blue hour']
         }
     }
 };
 const copy = {
     zh: {
+        link:'复制直链',copied:'已复制直链',copyFailed:'复制失败，请复制地址栏链接',
+        recovering:'显卡连接中断，正在等待恢复…',paused:'图形渲染已暂停。请重试或返回故事页。',
+        unavailable:'加载失败，请检查网络后重试。',timeout:'加载超时，请检查网络后重试。',retry:'重新加载',skip:'3 秒后继续连展',
         sound:'开启环境声',mute:'关闭环境声',postcard:'保存明信片',saved:'已保存明信片',failed:'明信片保存失败，请重试',
         prev:'上一景',next:'下一景',tour:'巡游',stop:'停止巡游',single:'单景',series:'12 景连展',
         osakaMint:['大阪造币局','原图樱花通道','花穹深处','红砖古馆','樱海俯瞰'],
@@ -51,16 +118,19 @@ const copy = {
         kiyomizu:['京都清水舞台','奥之院原景','舞台凭栏','仰望悬造','东山秋色'],
         rurikoin:['琉璃光院','二楼漆桌','书院廊檐','红叶苔庭','书院庭园全景'],
         arashiyama:['岚山保津川','峡谷原景','游船码头','溪畔枫径','高空瞰保津川'],
-        toji:['京都东寺','池畔倒影','瓢箪池石桥','仰望五重塔','东寺秋庭全景'],
+        toji:['京都东寺','池畔倒影','书院石灯','飞檐与斗拱','秋庭望塔'],
         miyajima:['宫岛','红叶鸟居','严岛朱廊临海','潮畔石灯步道','俯瞰濑户内海'],
-        times:['晨光','正午','暮金'], modes:['步行','飞行'],
-        photo:'原图对照', back:'返回漫游', hide:'隐藏界面', exit:'退出', full:'切换全屏', loading:'正在铺展山林',
+        modes:['步行','飞行'],
+        photo:'原图对照', back:'返回漫游', hide:'隐藏界面', exit:'退出', full:'切换全屏', loading:'正在下载场景…', parsing:'正在解析 3D 模型…', rendering:'正在准备画面…',
         hint:'拖动环顾　WASD 移动　Shift 加速　F 飞行　滚轮变焦　R 归位　H 隐藏',
         touring:'按住 Shift 加速　拖动或 WASD 接管　P 停止巡游　H 隐藏',
         flight:'拖动环顾　WASD 移动　Space / Q 升降　Shift 加速　F 着陆　R 归位　H 隐藏',
         touch:'拖动环顾 · 左下摇杆移动 · 双击显示界面', up:'上升',down:'下降',stick:'移动'
     },
     ja: {
+        link:'リンクをコピー',copied:'リンクをコピーしました',copyFailed:'アドレスバーからリンクをコピーしてください',
+        recovering:'グラフィックスの復旧を待っています…',paused:'描画を一時停止しました。再試行するか、物語に戻ってください。',
+        unavailable:'読み込めませんでした。通信状態をご確認ください。',timeout:'読み込みがタイムアウトしました。',retry:'もう一度読み込む',skip:'3 秒後に次の風景へ進みます',
         sound:'環境音をオンにする',mute:'環境音をオフにする',postcard:'ポストカードを保存',saved:'ポストカードを保存しました',failed:'保存できませんでした。もう一度お試しください',
         prev:'前の風景',next:'次の風景',tour:'周遊',stop:'周遊を終了',single:'一景',series:'全12景を巡る',
         osakaMint:['大阪造幣局','桜の通り抜け','八重桜の天井','赤煉瓦の洋館','空からの桜並木'],
@@ -73,16 +143,19 @@ const copy = {
         kiyomizu:['京都・清水の舞台','奥の院','舞台の欄干','懸造りを仰ぐ','東山の紅葉'],
         rurikoin:['瑠璃光院','漆の机','縁側','苔の庭','書院と庭園の全景'],
         arashiyama:['嵐山・保津川','渓谷の原景','舟着き場','川辺の紅葉道','上空からの保津川'],
-        toji:['京都・東寺','池に映る塔','瓢箪池の石橋','五重塔を仰ぐ','東寺の秋庭'],
+        toji:['京都・東寺','池に映る塔','書院と石灯籠','軒下の組物','東寺の秋庭'],
         miyajima:['宮島','紅葉と大鳥居','厳島神社の回廊','海辺の石灯籠','瀬戸内海を一望'],
-        times:['朝日','正午','夕日'], modes:['徒歩','飛行'],
-        photo:'原画と比較',back:'散策に戻る',hide:'表示を隠す',exit:'戻る',full:'全画面表示',loading:'風景を読み込み中',
+        modes:['徒歩','飛行'],
+        photo:'原画と比較',back:'散策に戻る',hide:'表示を隠す',exit:'戻る',full:'全画面表示',loading:'風景をダウンロード中…', parsing:'3D モデルを解析中…', rendering:'描画を準備中…',
         hint:'ドラッグで視点移動　WASD 移動　Shift 加速　F 飛行　ホイールでズーム　R 原景　H 表示',
         touring:'Shift長押しで加速　ドラッグ / WASD で手動操作　P 周遊を終了　H 表示切替',
         flight:'WASD 移動　Space / Q 昇降　Shift 加速　F 着地　R 原景　H 表示',
         touch:'ドラッグで見回す · スティックで移動 · ダブルタップで表示', up:'上昇',down:'下降',stick:'移動'
     },
     en: {
+        link:'Copy link',copied:'Link copied',copyFailed:'Copy the link from the address bar',
+        recovering:'Waiting for graphics to recover…',paused:'Rendering paused. Try again or return to the story.',
+        unavailable:'Could not load this scene. Check your connection and try again.',timeout:'Loading timed out. Check your connection and try again.',retry:'Retry',skip:'Continuing to the next scene in 3 seconds',
         sound:'Turn on ambient sound',mute:'Mute ambient sound',postcard:'Save postcard',saved:'Postcard saved',failed:'Could not save postcard. Try again.',
         prev:'Previous scene',next:'Next scene',tour:'Tour',stop:'Stop tour',single:'One scene',series:'All 12 scenes',
         osakaMint:['Osaka Mint','Cherry walk','Double blossoms','Brick halls','Canopy from above'],
@@ -95,10 +168,10 @@ const copy = {
         kiyomizu:['Kiyomizu Stage','Okuno-in','Stage railing','Under the stage','Higashiyama'],
         rurikoin:['Ruriko-in','Lacquer table','Veranda','Moss garden','Garden panorama'],
         arashiyama:['Hozu River, Arashiyama','Gorge overlook','Boat landing','Maple trail','Hozu from above'],
-        toji:['Tō-ji, Kyoto','Pond reflection','Hyōtan Bridge','Under the pagoda','Autumn garden'],
+        toji:['Tō-ji, Kyoto','Pond reflection','Lantern and shoin','Under the eaves','Autumn garden'],
         miyajima:['Miyajima','Maples and torii','Shrine corridor','Lantern walk','Seto Inland Sea'],
-        times:['Dawn','Noon','Dusk'], modes:['Walk','Fly'],
-        photo:'Compare',back:'Back to 3D',hide:'Hide controls',exit:'Exit',full:'Fullscreen',loading:'Growing the forest',
+        modes:['Walk','Fly'],
+        photo:'Compare',back:'Back to 3D',hide:'Hide controls',exit:'Exit',full:'Fullscreen',loading:'Downloading scene…', parsing:'Decoding 3D model…', rendering:'Preparing the view…',
         hint:'Drag to look　WASD move　Shift sprint　F fly　Scroll to zoom　R reset　H hide',
         touring:'Hold Shift to speed up　Drag or use WASD to take over　P stop tour　H hide',
         flight:'Drag to look　WASD move　Space / Q rise & fall　Shift sprint　F land　R reset　H hide',
@@ -122,6 +195,8 @@ lens.append(still);
 portal.append(lens);
 const waiting = document.createElement('div');
 waiting.className='world-loading';
+const failure = document.createElement('div');
+failure.className='world-error';
 const ui = document.createElement('div');
 ui.className='world-ui';
 const toast = document.createElement('div');
@@ -134,9 +209,10 @@ photo.className='world-photo';
 photo.hidden = true;
 photo.draggable=false;
 stage.append(canvas,photo);
-dialog.append(stage,portal,ui,waiting,flash,toast);
+dialog.append(stage,portal,ui,waiting,failure,flash,toast);
 document.body.append(dialog);
 const icons = {
+    link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
     prev:'M15 5l-7 7 7 7',
     next:'M9 5l7 7-7 7',
     tour:'M6 4.8q0-2 1.7-1l12 7.2q1.7 1 0 2l-12 7.2q-1.7 1-1.7-1z',
@@ -153,7 +229,7 @@ const icons = {
     mode:'M3 12 21 3l-9 18-1.5-7.5z'
 };
 const icon = id=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"><path d="'+icons[id]+'"/></svg>';
-let session, runtime, strings, frame, last, preset, drag, gl, trigger;
+let session, runtime, strings, frame, last, drag, gl, trigger;
 const find = selector=>ui.querySelector(selector);
 const soundscape=createSoundscape(syncSound);
 const keys = new Set();
@@ -165,8 +241,10 @@ const input = {
     act(index) {
         const button=find('[data-view="'+index+'"]');
         if (button.hasAttribute('aria-current')) return;
-        moved();
+        find('[aria-current="true"]')?.removeAttribute('aria-current');
         button.setAttribute('aria-current','true');
+        session.view=index;
+        syncLink();
     },
     tourEnd() { if (!session.closing) session.advance=true; }
 };
@@ -179,6 +257,10 @@ function clear() {
     if (knob) knob.style.transform='';
 }
 function moved() {
+    if (session.view) {
+        session.view=0;
+        syncLink();
+    }
     find('[aria-current="true"]')?.removeAttribute('aria-current');
 }
 function setPhoto(active) {
@@ -196,12 +278,66 @@ function label(action, text, key) {
     button.title=text+(key ? ' · '+key : '');
     button.setAttribute('aria-label',button.title);
 }
+function syncTime() {
+    const button=find('[data-action="time"]');
+    const text=strings.times[session.time];
+    button.querySelector('span').textContent=text;
+    label('time',text,'T');
+    // Older scene callbacks check this marker before translating generic labels.
+    button.dataset.phase=button.title;
+}
 function syncSound(active) {
     const button=find('[data-action="sound"]');
     const text=active ? strings.mute : strings.sound;
     button.innerHTML=icon(active ? 'audible' : 'sound')+'<span>'+text+'</span>';
     button.setAttribute('aria-pressed',String(active));
     label('sound',text,'M');
+}
+function destination() {
+    const query=new URLSearchParams(location.search);
+    const value=query.get('world') ?? (query.has('3d') ? '' : null);
+    if (value===null) return;
+    const figure=value==='' ? figures[0] : /^[1-9]\d*$/.test(value) ? figures[Number(value)-1]
+        : figures.find(f=>f.dataset.landscape.toLowerCase()===value.toLowerCase());
+    if (!figure) return;
+    const view=query.get('view'), time=query.get('time');
+    return {figure,view:/^[1-4]$/.test(view) ? Number(view)-1 : 0,
+        time:/^[0-2]$/.test(time) ? Number(time) : 0,playing:query.get('tour')==='1'};
+}
+function syncLink() {
+    const url=new URL(location.href);
+    for (const key of ['world','3d','view','tour','time']) url.searchParams.delete(key);
+    if (session) {
+        url.searchParams.set('world',figures[session.index].dataset.landscape);
+        if (session.view) url.searchParams.set('view',session.view+1);
+        if (session.playing) url.searchParams.set('tour','1');
+        if (session.time) url.searchParams.set('time',session.time);
+    }
+    if (url.href!==location.href) history.replaceState(history.state,'',url);
+}
+async function copyLink() {
+    const {signal}=session.controller;
+    const url=location.href;
+    let success=false;
+    try {
+        await navigator.clipboard.writeText(url);
+        success=true;
+    } catch {
+        if (signal.aborted) return;
+        const field=document.createElement('textarea');
+        field.style.cssText='position:fixed;opacity:0;top:0;left:0';
+        field.value=url;
+        dialog.append(field);
+        try {
+            field.select();
+            success=document.execCommand('copy');
+        } catch { /* The address bar remains available. */ }
+        finally {
+            field.remove();
+            canvas.focus({preventScroll:true});
+        }
+    }
+    if (!signal.aborted) notify(success ? strings.copied : strings.copyFailed);
 }
 async function postcard() {
     const visit=session;
@@ -224,6 +360,9 @@ async function postcard() {
         visit.saving=false;
     }
     if (signal.aborted || visit.closing) return;
+    notify(message);
+}
+function notify(message) {
     toast.getAnimations().forEach(animation=>animation.cancel());
     toast.textContent=message;
     toast.animate({opacity:[0,1,1,0],offset:[0,.12,.78,1]},1800);
@@ -235,6 +374,7 @@ function syncMode() {
     const flying=runtime ? runtime.control.fly : playing;
     if (session.playing && !playing) clear();
     session.playing=playing;
+    syncLink();
     const tour=find('[data-action="tour"]'), series=find('[data-action="series"]');
     const text=playing ? strings.stop : strings.tour;
     tour.innerHTML=icon(playing ? 'stop' : 'tour')+'<span>'+text+'</span>';
@@ -265,6 +405,7 @@ function action(id) {
     if (id==='prev' || id==='next') return changeScene(id==='next' ? 1 : -1);
     if (id==='sound' && !document.hidden) return soundscape.toggle(figures[session.index].dataset.landscape);
     if (!runtime) return;
+    if (id==='link') return copyLink();
     if (id==='postcard') return postcard();
     if (id==='tour') {
         if (runtime.control.tour!==null) return runtime.control.interrupt();
@@ -295,9 +436,9 @@ function action(id) {
     }
     if (id==='time') {
         if (!photo.hidden) setPhoto(false);
-        preset=(preset+1)%3;
-        find('[data-action="time"] span').textContent = strings.times[preset];
-        label('time',strings.times[preset],'T');
+        session.time=(session.time+1)%strings.times.length;
+        syncTime();
+        syncLink();
     }
 }
 function mount(name) {
@@ -317,10 +458,11 @@ function mount(name) {
                 ${button('tour',strings.tour,'P')}
                 ${button('series',strings.single)}
                 ${button('mode',strings.modes[0],'F')}
-                ${button('time',strings.times[0],'T')}
+                ${button('time',strings.times[session.time],'T')}
                 ${button('compare',strings.photo,'C')}
                 ${button('sound',strings.sound,'M')}
                 ${button('postcard',strings.postcard,'K')}
+                ${button('link',strings.link)}
                 ${button('hide',strings.hide,'H')}
                 ${document.fullscreenEnabled ? button('full',strings.full,'V') : ''}
                 ${button('exit',strings.exit,'Esc')}
@@ -333,10 +475,18 @@ function mount(name) {
         </div>
         <div class="world-stick" aria-label="${strings.stick}"><i></i></div>
         <div class="world-rise"><button data-key="KeyE" aria-label="${strings.up}">↑</button><button data-key="KeyQ" aria-label="${strings.down}">↓</button></div>`;
-    waiting.innerHTML = `<span role="status">${strings.loading}</span>
+    waiting.innerHTML = `<div class="world-meter">
+            <div class="world-readout"><span role="status">${strings.loading}</span>
+                <span class="world-bytes"></span><strong>0%</strong></div>
+            <div role="progressbar" aria-label="${strings.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
         <button aria-label="${strings.exit}" title="${strings.exit} · Esc">${icon('exit')}</button>`;
     waiting.querySelector('button').onclick=()=>close();
+    failure.innerHTML=`<section><strong>${labels[0]}</strong><p role="alert"></p>
+        <div><button data-action="retry">${strings.retry}</button>
+        <button data-action="next">${strings.next}</button><button data-action="exit">${strings.exit}</button></div></section>`;
     find('[data-action="series"]').hidden=true;
+    syncTime();
     syncSound(soundscape.enabled);
     const pad=find('.world-stick');
     let active;
@@ -368,20 +518,29 @@ function mount(name) {
 }
 function loop(now) {
     if (!runtime || document.hidden) return;
-    if (photo.hidden) runtime.render(Math.max(.001,(now-last)/1000),preset);
+    try {
+        if (photo.hidden && runtime.ready()) {
+            runtime.render(Math.max(.001,(now-last)/1000),session.time);
+            last=now;
+        }
+    } catch {
+        return unavailable(session,session.controller.signal,strings.paused);
+    }
     if (session.advance) {
         session.advance=false;
         return changeScene(1);
     }
-    last=now;
     frame=requestAnimationFrame(loop);
+}
+function alignStory() {
+    document.dispatchEvent(new CustomEvent('world-select',{detail:{panel:trigger.closest('.panel')}}));
 }
 function syncStory(open) {
     const panel=trigger.closest('.panel');
     document.dispatchEvent(new CustomEvent('world-visibility',{detail:{open,panel}}));
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const engine=()=>import('./world/engine.js?v=89');
+const engine=()=>loadModule('./engine.js?v=109');
 const prefetch=()=>engine().catch(()=>{});
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 const finished=animations=>Promise.allSettled(animations.map(a=>a.finished));
@@ -445,23 +604,198 @@ function hideHint(visit) {
     waiting.inert=true;
     if (opacity) waiting.animate({opacity:[opacity,0]},{duration:280,easing:'ease-in-out'});
 }
-async function prepare(name,signal) {
-    // Submit the FLIP layers before building any geometry on the main thread.
-    const [{create}]=await Promise.all([engine(),nextFrame().then(nextFrame)]);
-    if (signal.aborted) return;
-    const world=await create(name,canvas,gl,input,signal);
-    if (signal.aborted) return;
-    world.render(.016,preset); // Compiles the scene, visible mirrors and film pass.
+// The first frame and teardown both cross an asynchronous GPU boundary.
+// Never spin on the main thread or hold an old sync across a context reset.
+async function drain(signal) {
+    signal.throwIfAborted();
+    if (gl.isContextLost()) throw new Error('Graphics unavailable');
     const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
-    if (fence) {
-        gl.flush();
-        try {
-            do { await nextFrame(); }
-            while (!signal.aborted && gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED);
-        } finally { gl.deleteSync(fence); }
+    gl.flush();
+    try {
+        do {
+            await nextFrame();
+            signal.throwIfAborted();
+            if (gl.isContextLost()) throw new Error('Graphics unavailable');
+            if (!fence) return;
+            const status=gl.clientWaitSync(fence,0,0);
+            if (status===gl.WAIT_FAILED) throw new Error('GPU sync failed');
+            if (status!==gl.TIMEOUT_EXPIRED) return;
+        } while (true);
+    } finally {
+        if (fence && !gl.isContextLost()) gl.deleteSync(fence);
     }
+}
+
+// An aborted compileAsync still owns its programs until its polls settle.
+// Queue only construction, leaving navigation and the exit button responsive.
+let construction=Promise.resolve();
+async function prepare(name,signal,report) {
+    await foreground(signal);
+    const {create,scenes}=await engine();
+    // Imports are not abortable. A stalled download must not block the next scene.
+    const module=await scenes[name].load();
+    signal.throwIfAborted();
+    const build=construction.then(async ()=>{
+        await drain(signal);
+        report(0);
+        // Resolve the opening light before the sky probe and shaders are compiled.
+        return create(name,canvas,gl,input,signal,report,{
+            build(w,name) {
+                const spec=module.build(w,name);
+                spec.moods=places[name].moods;
+                spec.initialPreset=session.time;
+                return spec;
+            }
+        });
+    });
+    construction=build.then(()=>{},()=>{});
+    const world=await build;
+    signal.throwIfAborted();
+    report(96);
+    await nextFrame();
+    signal.throwIfAborted();
+    if (gl.isContextLost()) throw new Error('Graphics unavailable');
+    if (session.view) world.control.snap(session.view);
+    world.render(.016,session.time);
+    report(98);
+    await drain(signal);
     return world;
 }
+
+let resumedAt=-Infinity;
+
+// Count only visible idle time. A hidden tab can suspend both fetch and rAF.
+function watchActivity(controller) {
+    const limit=30000;
+    let remaining=limit, started, timer;
+    function arm() {
+        clearTimeout(timer);
+        if (document.hidden) return;
+        started=performance.now();
+        timer=setTimeout(()=>{
+            if (!document.hidden) controller.abort(new DOMException('Landscape timeout','TimeoutError'));
+        },remaining);
+    }
+    function visibility() {
+        if (document.hidden) {
+            clearTimeout(timer);
+            if (started!=null) remaining=Math.max(0,remaining-(performance.now()-started));
+            started=null;
+        } else arm();
+    }
+    document.addEventListener('visibilitychange',visibility);
+    arm();
+    return {
+        pulse() { remaining=limit; arm(); },
+        stop() {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange',visibility);
+        }
+    };
+}
+
+function progressDisplay() {
+    const bar=waiting.querySelector('[role=progressbar]');
+    const label=waiting.querySelector('[role=status]');
+    const value=waiting.querySelector('strong');
+    const bytes=waiting.querySelector('.world-bytes');
+    let percent=0, received=0;
+    return (next, loaded, total)=>{
+        if (loaded!=null && loaded>=received) {
+            received=loaded;
+            const mb=n=>(n/1e6).toFixed(1);
+            const text=mb(loaded)+' / '+mb(total)+' MB';
+            if (bytes.textContent!==text) bytes.textContent=text;
+        }
+        if (next<=percent) return;
+        percent=next;
+        const phase=percent<84 ? strings.loading : percent<94 ? strings.parsing : strings.rendering;
+        if (label.textContent!==phase) {
+            label.textContent=phase;
+            bar.setAttribute('aria-label',phase);
+        }
+        value.textContent=percent+'%';
+        bar.setAttribute('aria-valuenow',percent);
+        bar.style.setProperty('--progress',percent/100);
+    };
+}
+
+async function loadWorld(name,controller) {
+    const {signal}=controller;
+    const watch=watchActivity(controller);
+    const display=progressDisplay();
+    let cancelled;
+    const stopped=new Promise((_,reject)=>{
+        cancelled=()=>reject(signal.reason);
+        signal.addEventListener('abort',cancelled,{once:true});
+    });
+    try {
+        for (let attempt=0; ; attempt++) {
+            const build=new AbortController();
+            const active=AbortSignal.any([signal,build.signal]);
+            function report(...args) {
+                if (active.aborted) return;
+                watch.pulse();
+                display(...args);
+            }
+            try {
+                const world=await Promise.race([stopped,prepare(name,active,report)]);
+                signal.throwIfAborted();
+                display(100);
+                return world;
+            } catch (error) {
+                build.abort();
+                if (signal.aborted || error?.assetFailure || attempt ||
+                    (!document.hidden && performance.now()-resumedAt>2000)) throw error;
+                await foreground(signal);
+                watch.pulse();
+            }
+        }
+    } finally {
+        watch.stop();
+        signal.removeEventListener('abort',cancelled);
+    }
+}
+
+function unavailable(visit,signal,reason) {
+    if (visit!==session || visit.closing || visit.controller.signal!==signal) return;
+    if (visit.waitingForGraphics && !reason) return;
+    clearTimeout(visit.skipTimer);
+    cancelAnimationFrame(frame);
+    clear();
+    runtime=null;
+    const timedOut=signal.reason?.name==='TimeoutError';
+    visit.controller.abort();
+    visit.hint?.cancel();
+    visit.hint=null;
+    visit.breath?.cancel();
+    visit.reveal?.cancel();
+    for (const animation of visit.flight || []) animation.cancel();
+    releaseFrame();
+    portal.hidden=false;
+    ui.inert=true;
+    ui.hidden=false;
+    visit.switching=true;
+    dialog.className='world unavailable '+figures[visit.index].dataset.landscape;
+    dialog.removeAttribute('aria-busy');
+    let message=reason || (timedOut ? strings.timeout : strings.unavailable);
+    const lost=gl.isContextLost();
+    failure.querySelector('[data-action="retry"]').disabled=lost;
+    failure.querySelector('[data-action="next"]').hidden=lost;
+    // A disconnected device must not loop forever through a broken series.
+    if (!reason && !lost && visit.playing && visit.series && ++visit.failures<figures.length) {
+        message+=' '+strings.skip;
+        visit.skipTimer=setTimeout(()=>changeScene(1),3000);
+    }
+    failure.querySelector('p').textContent=message;
+    failure.querySelector(lost ? '[data-action="exit"]' : '[data-action="retry"]').focus({preventScroll:true});
+}
+failure.onclick=e=>{
+    if (!dialog.classList.contains('unavailable')) return;
+    const id=e.target.dataset.action;
+    if (id==='retry') changeScene(0);
+    else if (id==='next' || id==='exit') action(id);
+};
 // Only one world lives on the GPU. Copy the current color buffer before
 // disposal, then dissolve this still over the next fully rendered frame.
 const cover=document.createElement('canvas');
@@ -507,37 +841,40 @@ function select(figure) {
     const name=figure.dataset.landscape;
     const lang=document.documentElement.lang.split('-')[0];
     const base=copy[lang] || copy.zh;
-    strings={...base,times:places[name].times?.[lang] || base.times};
+    strings={...base,times:places[name].times[lang] || places[name].times.zh};
     const image=session.image=figure.querySelector('img');
     session.index=figures.indexOf(figure);
     trigger=figure.querySelector('button');
-    preset=0;
     photo.hidden=true;
     still.src=photo.src=image.currentSrc || image.src;
     still.style.setProperty('--ratio',image.naturalWidth/image.naturalHeight || 1);
     photo.alt=image.alt;
     mount(name);
+    syncLink();
     return name;
 }
 function begin(world) {
     runtime=world;
+    session.failures=0;
     runtime.resize();
     if (session.playing) runtime.control.play();
     else {
-        find('[data-view="0"]').setAttribute('aria-current','true');
-        runtime.control.settle();
+        find('[data-view="'+session.view+'"]').setAttribute('aria-current','true');
+        if (!session.direct && !session.view) runtime.control.settle();
         syncMode();
     }
-    runtime.render(.016,preset);
+    runtime.render(.016,session.time);
     last=performance.now();
     frame=requestAnimationFrame(loop);
 }
 async function changeScene(step) {
     const visit=session;
-    if (!visit || visit.closing || (!runtime && !visit.switching)) return;
+    if (!visit || visit.closing || gl.isContextLost() || (!runtime && !visit.switching)) return;
+    clearTimeout(visit.skipTimer);
     if (runtime) {
         cancelAnimationFrame(frame);
-        holdFrame();
+        try { holdFrame(); }
+        catch { releaseFrame(); portal.hidden=false; }
         if (!visit.playing) clear();
         runtime=null;
     }
@@ -546,14 +883,19 @@ async function changeScene(step) {
     visit.controller=new AbortController();
     const {signal}=visit.controller;
     visit.switching=true;
+    if (step) visit.view=visit.time=0;
     const name=select(figures[(visit.index+step+figures.length)%figures.length]);
+    alignStory();
+    // Failed entries leave the photograph in place. Reuse its normal reveal
+    // without tearing down the dialog or reopening the original story card.
+    if (!portal.hidden) return enter(visit,name,null);
+    waiting.inert=false;
     dialog.className='world rendering switching '+name;
     syncMode();
     dialog.setAttribute('aria-busy','true');
     canvas.focus({preventScroll:true});
-    document.dispatchEvent(new CustomEvent('world-select',{detail:{panel:trigger.closest('.panel')}}));
     try {
-        const world=await prepare(name,signal);
+        const world=await loadWorld(name,visit.controller);
         if (signal.aborted || visit.closing) return;
         visit.switching=false;
         dialog.classList.remove('switching');
@@ -561,40 +903,47 @@ async function changeScene(step) {
         begin(world);
         soundscape.change(name);
         revealFrame(760);
-    } catch (error) {
-        if (signal.aborted) return;
-        console.warn('Landscape unavailable',error);
-        close();
+    } catch {
+        unavailable(visit,signal);
     }
 }
-async function open(figure) {
+async function open(figure,{view=0,time=0,playing=false,direct=false}={}) {
     if (session || !gl) return;
-    const visit=session={controller:new AbortController(),series:false,playing:false};
-    const {signal}=visit.controller;
+    const visit=session={controller:new AbortController(),series:false,view,time,playing,direct,failures:0};
     const name=select(figure);
-    const card=framing(visit.image);
-    portal.hidden=false;
-    dialog.className='world loading '+name;
-    ui.inert=true;
-    ui.hidden=false;
+    const card=direct ? null : framing(visit.image);
     syncStory(true);
+    if (direct) alignStory();
     dialog.showModal();
     document.documentElement.classList.add('roaming');
+    if (gl.isContextLost()) return waitForGraphics(visit);
+    return enter(visit,name,card);
+}
+async function enter(visit,name,card) {
+    const {signal}=visit.controller;
+    portal.hidden=false;
+    dialog.className='world loading '+name;
+    dialog.setAttribute('aria-busy','true');
+    ui.inert=true;
+    ui.hidden=false;
     canvas.focus({preventScroll:true});
     try {
-        visit.flight=travel(card);
+        visit.flight=card ? travel(card) : [];
         waiting.inert=false;
         visit.hint=waiting.animate({opacity:[0,1]},{
-            delay:690,duration:360,easing:'ease-in-out',fill:'both'
+            delay:180,duration:240,easing:'ease-in-out',fill:'both'
         });
         if (card) visit.breath=lens.animate({transform:['scale(1)','scale(1.016)']},{
             delay:580,duration:5400,easing:'ease-in-out',iterations:Infinity,direction:'alternate'
         });
-        const [world]=await Promise.all([prepare(name,signal),finished(visit.flight)]);
+        const [world]=await Promise.all([loadWorld(name,visit.controller),finished(visit.flight)]);
         if (signal.aborted) return;
         for (const animation of visit.flight) animation.cancel();
         dialog.classList.add('rendering');
+        dialog.removeAttribute('aria-busy');
+        visit.switching=false;
         begin(world);
+        soundscape.change(name);
         await nextFrame();
         if (visit.closing || signal.aborted) return;
         hideHint(visit);
@@ -606,15 +955,13 @@ async function open(figure) {
         visit.breath?.cancel();
         dialog.classList.remove('loading');
         ui.inert=false;
-    } catch (error) {
-        if (signal.aborted) return;
-        console.warn('Landscape unavailable',error);
-        trigger.hidden=true;
-        close();
+    } catch {
+        unavailable(visit,signal);
     }
 }
-function finish() {
+function finish(leaving=false) {
     if (!session) return;
+    clearTimeout(session.skipTimer);
     soundscape.stop();
     cancelAnimationFrame(frame);
     clear();
@@ -623,6 +970,7 @@ function finish() {
     dialog.removeAttribute('aria-busy');
     for (const animation of dialog.getAnimations({subtree:true})) animation.cancel();
     session=runtime=null;
+    if (!leaving) syncLink();
     dialog.close();
     dialog.className='world';
     portal.hidden=true;
@@ -636,13 +984,14 @@ async function close() {
     const visit=session;
     if (!visit || visit.closing) return;
     visit.closing=true;
+    clearTimeout(visit.skipTimer);
     soundscape.stop();
     hideHint(visit);
     ui.inert=true;
     clear();
     dialog.classList.add('closing');
     if (!runtime) visit.controller.abort();
-    const flying=()=>visit.flight?.[0].playState==='running';
+    const flying=()=>visit.flight?.[0]?.playState==='running';
     if (document.hidden || (flying() && !visit.flight[0].currentTime)) return finish();
     if (flying()) {
         // The compositor can finish while a long CPU task queues Escape.
@@ -707,6 +1056,10 @@ const hotkeys={KeyF:'mode',KeyC:'compare',KeyH:'hide',KeyT:'time',KeyV:'full',Ke
 dialog.onkeydown=e=>{
     if (e.code==='Escape') { e.preventDefault(); close(); return; }
     if (session?.closing || e.altKey || e.metaKey || (e.ctrlKey && ['KeyM','KeyK'].includes(e.code))) return;
+    if (dialog.classList.contains('unavailable')) {
+        if (!e.repeat && e.code.startsWith('Bracket')) action(hotkeys[e.code]);
+        return;
+    }
     if (ui.inert && (!runtime || e.code.startsWith('Bracket'))) return;
     if (e.key==='Tab' || e.code==='Enter') return;
     e.preventDefault();
@@ -724,9 +1077,10 @@ dialog.onkeydown=e=>{
 dialog.onkeyup=e=>keys.delete(e.code);
 window.addEventListener('blur',clear);
 window.addEventListener('resize',resize);
-window.addEventListener('pagehide',finish);
+window.addEventListener('pagehide',e=>{ if (!e.persisted) finish(true); });
 document.addEventListener('visibilitychange',()=>{
     if (document.hidden) soundscape.stop();
+    else resumedAt=performance.now();
     if (document.hidden && session?.closing) return finish();
     clear();
     cancelAnimationFrame(frame);
@@ -736,15 +1090,32 @@ document.addEventListener('visibilitychange',()=>{
     }
 });
 const invitation=document.querySelector('.world-invitation');
-canvas.addEventListener('webglcontextlost',e=>{
-    e.preventDefault();
-    invitation.hidden=true;
-    finish();
-    for (const f of figures) f.querySelector('button').hidden=true;
+const restorations=[];
+function waitForGraphics(visit) {
+    visit.advance=false;
+    visit.waitingForGraphics=true;
+    soundscape.stop();
+    unavailable(visit,visit.controller.signal,strings.recovering);
+}
+canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    if (!session) return;
+    if (session.closing) return finish();
+    waitForGraphics(session);
 });
 canvas.addEventListener('webglcontextrestored',()=>{
-    invitation.hidden=false;
-    for (const f of figures) f.querySelector('button').hidden=false;
+    // Let Three restore its state before scheduling any work.
+    const visit=session;
+    if (!visit?.waitingForGraphics || visit.closing) return;
+    visit.waitingForGraphics=false;
+    const now=performance.now();
+    while (restorations.length && now-restorations[0]>=60000) restorations.shift();
+    if (restorations.length>=2) {
+        unavailable(visit,visit.controller.signal,strings.paused);
+        return;
+    }
+    restorations.push(now);
+    changeScene(0);
 });
 const observer = new IntersectionObserver(entries=>{
     if (!entries.some(e=>e.isIntersecting)) return;
@@ -754,11 +1125,23 @@ const observer = new IntersectionObserver(entries=>{
 gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
 if (gl) {
     invitation.hidden=false;
+    invitation.onclick=()=>open(figures[0],{direct:true});
     for (const f of figures) {
         const button=f.querySelector('button');
         button.hidden=false;
         button.onpointerenter=button.onfocus=prefetch;
         button.onclick=()=>open(f);
         observer.observe(f);
+    }
+    const target=destination();
+    if (target) {
+        open(target.figure,{...target,direct:true});
+        // Browser fragment navigation and scroll restoration follow module startup.
+        window.addEventListener('pageshow',()=>requestAnimationFrame(()=>{
+            if (!session || session.closing) return;
+            alignStory();
+            // A fragment such as #journey can steal keyboard focus after showModal.
+            if (document.activeElement===document.body) canvas.focus({preventScroll:true});
+        }),{once:true});
     }
 }

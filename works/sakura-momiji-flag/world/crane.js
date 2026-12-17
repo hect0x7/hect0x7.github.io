@@ -19,8 +19,9 @@ function direct(from,to,safe) {
         for (let i=0;i<=n;i++) if (!safe(curve.getPoint(i/n,sample),.023)) return false;
         return true;
     }
-    for (const lift of [arm,arm*.3,arm*2,arm*4,arm*7,arm*12]) {
-        for (const swing of [bow,0,-bow,3*bow,-3*bow]) {
+    // A clear sightline needs neither a crane lift nor a lateral sweep.
+    for (const lift of [0,arm*.3,arm,arm*2,arm*4,arm*7,arm*12]) {
+        for (const swing of [0,bow,-bow,3*bow,-3*bow]) {
             if (clear(lift,swing)) return curve;
         }
     }

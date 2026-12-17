@@ -2,6 +2,18 @@ import * as T from 'three';
 
 const { sin, cos, PI, abs, min, max, floor } = Math;
 
+// Keep the same reflected rose in the shadows of both cutout and sculpted
+// flowers. Yellow petals retain more green than the red tulips at twilight.
+export const petalLight=`
+    uniform float duskMix,nightMix;
+    vec3 petalLight(vec3 radiance,vec3 dye,float edge){
+        vec3 gold=vec3(1.,.59,.19)*dye.r;
+        vec3 rose=vec3(.19*dye.r,.137*dye.g,.074*dye.r+.15*dye.b);
+        radiance+=gold*(.032+.19*edge)*duskMix;
+        return mix(radiance,radiance*vec3(.69,.58,.76)+rose*(.38+.86*edge),
+            smoothstep(.2,.65,nightMix));
+    }`;
+
 // Seed heads, four-petal florets and lanceolate leaves. Encode blossom
 // intensity in red, leaf intensity in green and glints in blue. The same
 // flower pigments are used by the small sprays and by the open 3D cups.
@@ -141,8 +153,10 @@ function flowers(w,map,near) {
     return new T.ShaderMaterial({
         side:T.DoubleSide,
         defines:near?{SCULPTED:1}:{},
-        uniforms:{atlas:{value:map},time:w.clock,sunColor:w.sunColor,sunDir:w.sunDir},
+        uniforms:{atlas:{value:map},time:w.clock,sunColor:w.sunColor,sunDir:w.sunDir,
+            duskMix:w.duskMix,nightMix:w.nightMix},
         vertexShader:`
+            ${petalLight}
             attribute vec4 root;
             attribute vec4 dye;
             uniform float time;
@@ -183,8 +197,9 @@ function flowers(w,map,near) {
                 vec3 p=root.xyz+plant*root.w;
                 float key=(.86+.19*sin(phase*7.))*(.28+.87*sunDir.y);
                 vec3 light=(.76*sunColor+vec3(.24,.24,.25))*key;
-                tint=dye.rgb*light;
+                tint=petalLight(dye.rgb*light,dye.rgb,h*h);
                 leaf=(rape?vec3(.293,.403,.008):vec3(.076,.215,.039))*light*(.43+.77*h);
+                leaf*=1.-.66*nightMix;
                 gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
             }`,
         fragmentShader:`

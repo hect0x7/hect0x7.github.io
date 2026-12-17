@@ -1,9 +1,81 @@
 import * as T from 'three';
-import { leaf } from './air.js?v=89';
-import { MeshData } from './flora.js?v=89';
+import { leaf } from './air.js?v=109';
+import { MeshData } from './flora.js?v=109';
 
 const { abs, sin, cos, max, PI, hypot } = Math;
 const V=T.Vector3;
+
+// Profiled mirrors inherit w.sky. Keep the reflected scene in linear HDR so
+// bright windows survive the blue absorption of the water after sundown.
+const springReflection=`
+    uniform float duskMix, nightMix, lampMix;
+    vec3 springWater(vec3 bed,vec3 sky,float fresnel) {
+        float amber=smoothstep(.08,.65,sky.r-sky.b);
+        vec3 depth=mix(bed,vec3(.009,.022,.078),nightMix);
+        depth+=duskMix*vec3(.116,.025,.005);
+        vec3 tint=mix(vec3(1.),vec3(.28,.46,.89),nightMix*(1.-amber));
+        vec3 image=sky*tint;
+        image+=duskMix*vec3(.21,.065,.022)*(.38+fresnel);
+        return mix(depth,image,fresnel)+sky*amber*lampMix*.16;
+    }
+`;
+
+// Philosopher's Path. The narrow canal has short cross waves and a slower
+// current than the Okawa. Project each lantern through the water plane, then
+// stretch its highlights along the reflected sightline, even from the bridge.
+export function canalReflection(w,mat,bankLights) {
+    mat.uniforms.bankLights={value:bankLights};
+    mat.fragmentShader=`
+        uniform sampler2D reflection, surface;
+        uniform float time, sunPower;
+        uniform vec3 sunColor;
+        uniform vec3 bankLights[${bankLights.length}];
+        varying vec4 mirrorCoord;
+        varying vec3 worldPos;
+        ${springReflection}
+        float lantern(vec3 light,vec2 slope) {
+            vec2 axis=light.xz-cameraPosition.xz;
+            float range=max(.01,length(axis));
+            float eye=cameraPosition.y-worldPos.y;
+            vec2 center=cameraPosition.xz+axis*(eye/(eye+light.y-worldPos.y));
+            vec2 dp=worldPos.xz-center;
+            axis/=range;
+            vec2 spread=vec2(.095+.006*range,.36+.071*range);
+            vec2 q=vec2(dot(dp,vec2(-axis.y,axis.x)),dot(dp,axis))/spread;
+            q+=vec2(2.6,1.3)*slope;
+            float streak=exp(-dot(q,q));
+            return streak*(.15+1.1*smoothstep(.08,.48,slope.y))*(1.-smoothstep(21.,52.,range));
+        }
+        void main(){
+            vec2 st=.5+.5*mirrorCoord.xy/mirrorCoord.w;
+            vec2 p=worldPos.xz;
+            vec2 wind=texture2D(surface,p*.11+time*vec2(.002,-.009)).rg-.5;
+            vec2 ripples=texture2D(surface,p*vec2(.18,.93)+wind*.21+vec2(0.,-.043*time)).rg-.5;
+            float wave=sin(p.y*16.+p.x*3.2-2.42*time+wind.x*6.)*.24;
+            wave+=sin(p.y*36.-p.x*4.8-5.31*time+wind.y*4.)*.13;
+            vec2 slope=vec2(ripples.x*.46,ripples.y+wave);
+            vec2 edge=min(st,1.-st);
+            float margin=smoothstep(0.,.022,min(edge.x,edge.y));
+            vec2 uv=st+margin*clamp(slope*vec2(.009,.031),vec2(-.018),vec2(.018));
+            vec3 sky=texture2D(reflection,uv).rgb;
+            vec3 ray=normalize(cameraPosition-worldPos);
+            float fresnel=pow(1.-abs(ray.y),3.);
+            float bank=smoothstep(2.22,3.18,abs(p.x-1.19));
+            float caustic=smoothstep(.13,.46,wind.y+.24*wave);
+            vec3 jade=vec3(.017,.079,.061)*(1.+wind.x*.54+.55*caustic);
+            vec3 water=springWater(jade,sky,.21+.55*fresnel);
+            water*=(1.+.24*ripples.x+.31*wave)*(1.-.35*bank);
+            float crest=smoothstep(.46,.68,slope.y+.27*wind.x);
+            float gleam=crest*crest*(1.-smoothstep(15.,48.,length(cameraPosition-worldPos)));
+            water+=sunColor*sunPower*gleam*(.24+.64*fresnel)*(1.-bank);
+            if(lampMix>0.) {
+                float pools=0.;
+                for(int i=0;i<${bankLights.length};i++) pools+=lantern(bankLights[i],slope);
+                water+=vec3(1.52,.52,.087)*pools*lampMix*(.34+.66*nightMix);
+            }
+            gl_FragColor=vec4(water,1.);
+        }`;
+}
 
 // Project the reflected camera in surfaces.js. Confine the ripple footprint
 // to its scissor margin. The waterline itself never moves off the masonry.
@@ -18,10 +90,11 @@ function water(w,x,width,kind,traffic) {
     if(kind==='canal') mat.defines.SHALLOW=1;
     mat.fragmentShader=`
         uniform sampler2D reflection, surface;
-        uniform float time;
+        uniform float time, sunPower;
         uniform vec3 sunDir, sunColor, horizon;
         varying vec4 mirrorCoord;
         varying vec3 worldPos;
+        ${springReflection}
         #ifdef BOATS
             uniform vec4 wakes[4];
         #endif
@@ -62,11 +135,11 @@ function water(w,x,width,kind,traffic) {
             #else
                 vec3 body=vec3(.009,.085,.067)*(.84+.59*swell.y);
             #endif
-            vec3 water=mix(body,light,.21+.43*grazing);
+            vec3 water=springWater(body,light,.21+.43*grazing);
             vec3 normal=normalize(vec3(slope.x*.24,1.,slope.y*.31));
             float glitter=pow(max(0.,dot(reflect(-ray,normal),sunDir)),370.);
-            water=water*(1.+.65*l+.36*fleck)+sunColor*(sparkle+glitter*1.47);
-            water+=sunColor*smoothstep(.245,.4,fleck+.52*l)*(.41+.56*grazing)*scale;
+            water=water*(1.+.65*l+.36*fleck)+sunColor*sunPower*(sparkle+glitter*1.47);
+            water+=sunColor*sunPower*smoothstep(.245,.4,fleck+.52*l)*(.41+.56*grazing)*scale;
             gl_FragColor=vec4(mix(water,horizon,smoothstep(103.,225.,d)),1.);
         }`;
 }
@@ -74,7 +147,7 @@ function water(w,x,width,kind,traffic) {
 // One section from the submerged mortar up to the turf. Only the rounded
 // shoulder turns towards the sky. No horizontal faces under the coping.
 const verge=.36, lip=.11, sections=100;
-function retainingWall(w,side,x,base) {
+export function retainingWall(w,side,x,base,start=-400,end=400,waterY=0) {
     const r=w.rng, data=new MeshData();
     const m=w.bankStone(0xfffefd);
     m.vertexColors=true;
@@ -94,6 +167,7 @@ function retainingWall(w,side,x,base) {
             diffuseColor.rgb*=.68+.35*smoothstep(.02,.38,bank.y);
         `);
     };
+    base-=waterY;
     const shoulder=base-.19, depth=shoulder+.29;
     const v=new V(), n=new V(-side,0,0), tint=new T.Color();
     // Inward offset, height, normal angle from vertical wall, weathering.
@@ -112,7 +186,7 @@ function retainingWall(w,side,x,base) {
         // Short strips also keep UV derivatives stable as the near plane
         // clips a long, oblique bank. Match the stations of the grass plane.
         for(let j=0;j<=sections;j++) {
-            const z=800*j/sections-400;
+            const z=start+(end-start)*j/sections;
             v.set(x+side*u,y,z);
             data.vertex(v,n,z*.7,arc*.7,tint.r,tint.g,tint.b);
             if(!i || !j) continue;
@@ -122,7 +196,7 @@ function retainingWall(w,side,x,base) {
     }
     for(let j=0;j<4;j++) {
         const bottom=-.29+depth*j/4, top=bottom+depth/4;
-        for(let z=-134;z<134;) {
+        for(let z=max(start,-145);z<Math.min(end,145);) {
             const length=.38+r()*.85;
             const edge=top-.013, lo=bottom+.012;
             const offset=r()*5, sk=r()*.11;
@@ -150,13 +224,25 @@ function retainingWall(w,side,x,base) {
         data.indices[i+1]=data.indices[i+2];
         data.indices[i+2]=a;
     }
-    w.mesh(data.geometry(),m,false);
+    w.mesh(data.geometry(),m,false).position.y=waterY;
 }
 
-export function petals(w,bands) {
+export function petals(w,bands,waterY=0) {
     const r=w.rng, pivot=new T.Object3D(), tint=new T.Color();
     const material=new T.MeshBasicMaterial({map:leaf(true),side:T.DoubleSide,alphaTest:.36});
-    if(bands[0][2]===0) material.onBeforeCompile=shader=>{
+    const floating=bands[0][2]===0;
+    material.customProgramCacheKey=()=>floating?'spring-rafts':'spring-litter';
+    material.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,{nightMix:w.nightMix,duskMix:w.duskMix});
+        shader.fragmentShader='uniform float nightMix, duskMix;\n'+shader.fragmentShader.replace(
+            '#include <color_fragment>',`
+            #include <color_fragment>
+            // Retain a pale rim on the petal rafts; fallen petals pick up
+            // only the weaker, reflected light of the promenade.
+            diffuseColor.rgb*=mix(vec3(1.),${floating?'vec3(.61,.51,.64)':'vec3(.19,.15,.2)'},nightMix);
+            diffuseColor.rgb*=vec3(1.,1.-.13*duskMix,1.-.21*duskMix);
+        `);
+        if(!floating) return;
         shader.uniforms.driftTime=w.clock;
         shader.vertexShader='uniform float driftTime;\n'+shader.vertexShader.replace('#include <begin_vertex>', `
             vec3 transformed=position;
@@ -188,18 +274,19 @@ export function petals(w,bands) {
             mesh.setColorAt(i++,tint);
         }
     }
+    mesh.position.y=waterY;
     mesh.renderOrder=2;
     w.scene.add(mesh);
 }
 
-function crossing(w,bridge,arch,base) {
+export function crossing(w,bridge,arch,base) {
     const stone=w.bankStone(0xaaa697,1.3,2.2), granite=w.bankStone(0x817e72);
     const wood=w.mat('wood',0x9b6242), dark=w.mat('wood',0x583625), cap=w.mat('wood',0xb28c61);
     const bronze=new T.MeshLambertMaterial({color:0x43524b});
-    const {z,span,width,deck,depth}=bridge;
+    const {z,span,width,deck,depth,center=0}=bridge;
     const count=arch ? 56 : 12;
     for(let i=0;i<count;i++) {
-        const x0=(i*2/count-1)*span,x1=x0+2*span/count;
+        const x0=center+(i*2/count-1)*span,x1=x0+2*span/count;
         const x=(x0+x1)/2,y=(deck(x0)+deck(x1))/2;
         const slab=w.bridgeSpan(x0,deck(x0),x1,deck(x1));
         slab(arch?dark:granite,-depth*.57,z,depth*.86,width-.24);
@@ -216,7 +303,7 @@ function crossing(w,bridge,arch,base) {
     }
     const n=arch?12:4, reach=arch?span*24/28:span;
     for(const s of [-1,1]) for(let i=0;i<=n;i++) {
-        const x=(2*i/n-1)*reach,y=deck(x),u=z+s*(width/2-.095),end=i===0 || i===n;
+        const x=center+(2*i/n-1)*reach,y=deck(x),u=z+s*(width/2-.095),end=i===0 || i===n;
         const size=end?.21:.13;
         w.box(arch?dark:stone,x,y+.365,u,size,1.04,size);
         w.box(bronze,x,y+.917,u,size*1.17,.068,size*1.17);
@@ -232,13 +319,13 @@ function crossing(w,bridge,arch,base) {
     }
 }
 
-function jetty(w,side,z,base) {
+export function jetty(w,side,z,base,half=6) {
     const pine=w.mat('wood',0xad875f,3,.84), oak=w.mat('wood',0x63462d);
-    const start=3.865, end=6-lip;
+    const start=half-2.135, end=half-lip;
     for(let j=0;j<38;j++) {
         w.box(pine,side*(start+end)/2,base-.165,z+(j-18.5)*.24,end-start,.13,.232);
     }
-    for (const x of [4.02,5.55]) {
+    for (const x of [half-1.98,half-.45]) {
         w.box(oak,x*side,base-.33,z,.2,.23,9.1);
         for(let j=-2;j<=2;j++) {
             const u=z+2.18*j;

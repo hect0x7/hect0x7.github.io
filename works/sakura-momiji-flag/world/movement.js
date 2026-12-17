@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { crane } from './crane.js?v=89';
+import { crane } from './crane.js?v=109';
 
 const { clamp, damp, lerp } = T.MathUtils;
 const sector = x => Math.floor(x/4);
@@ -29,7 +29,7 @@ export function obstacles(w) {
 }
 
 export function navigation(camera, spec, blocked, input, spring, rail) {
-    let fly, yaw, pitch, focus, home, walking=false, motion=null;
+    let fly, yaw, pitch, focus, framed, walking=false, motion=null;
     let cursor=0;
     const eye=camera.position, target=new T.Vector3();
     const boosting=()=>input.keys.has('ShiftLeft') || input.keys.has('ShiftRight');
@@ -43,11 +43,11 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
     function preset(index) {
         const view=spec.views[index], to=new T.Vector3(...view.eye);
         const dir=target.fromArray(view.at).sub(to).normalize();
-        const narrow=index===0 && camera.aspect<.8;
+        const narrow=camera.aspect<.8;
         return {index,to,fly:!!view.fly,
             yaw:Math.atan2(-dir.x,-dir.z)+(narrow ? view.portraitYaw ?? 0 : 0),
             pitch:Math.asin(dir.y),
-            fov:view.fov+(narrow ? view.portraitLift ?? (spring ? 8 : 0) : 0)};
+            fov:view.fov+(narrow ? view.portraitLift ?? (spring && !index ? 8 : 0) : 0)};
     }
     function arrive(end) {
         motion=null;
@@ -55,7 +55,7 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
             cursor=end.index/4;
             spec.onView?.(end.index);
         }
-        home=end.index===0;
+        framed=end.index;
         fly=end.fly;
         walking=false;
         eye.copy(end.to);
@@ -79,7 +79,14 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
     function moveTo(end) {
         const progress=motion?.type==='tour' ? motion.u : null;
         interrupt();
-        let path=!input.reduced && crane(eye.clone(),end.to,safe,rail,progress);
+        const distance=eye.distanceTo(end.to);
+        const turn=end.yaw-yaw;
+        const angle=Math.atan2(Math.sin(turn),Math.cos(turn));
+        end.yaw=yaw+angle;
+        if (distance<1e-6 && Math.abs(angle)<1e-6 && Math.abs(pitch-end.pitch)<1e-6 &&
+            Math.abs(camera.fov-end.fov)<1e-6) return arrive(end);
+        let path=!input.reduced && (rail.connect(eye,end.index,safe) ||
+            crane(eye.clone(),end.to,safe,rail,progress));
         if (!path && progress!==null && end.index!==undefined && !input.reduced)
             path=rail.between(progress,end.index/4);
         if (!path) {
@@ -88,11 +95,10 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
             arrive(end);
             return;
         }
-        const turn=end.yaw-yaw;
-        end.yaw=yaw+Math.atan2(Math.sin(turn),Math.cos(turn));
-        motion={type:'arc',path,end,yaw,pitch,fov:camera.fov,u:0,
-            duration:clamp(1.12+eye.distanceTo(end.to)*.0018,1.12,1.38)};
-        home=walking=false;
+        // Give a reverse angle time to turn, even across a short bridge.
+        const duration=Math.max(clamp(1.12+distance*.006,1.12,2.4),Math.abs(angle)*.78);
+        motion={type:'arc',path,end,yaw,pitch,fov:camera.fov,u:0,duration};
+        framed=undefined; walking=false;
         fly=true;
     }
     function follow(p) {
@@ -142,7 +148,7 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
             p.path.getPoint(t,eye);
             yaw=lerp(p.yaw,p.end.yaw,t);
             pitch=lerp(p.pitch,p.end.pitch,t);
-            camera.fov=lerp(p.fov,p.end.fov,t)-.65*4*t*(1-t);
+            camera.fov=lerp(p.fov,p.end.fov,t);
             if (p.u===1) {
                 arrive(p.end);
                 if (p.resume!==undefined) startTour(p.resume);
@@ -153,7 +159,7 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
         orient();
     }
     function startTour(u) {
-        home=walking=false;
+        framed=undefined; walking=false;
         fly=true;
         motion={type:'tour',u,elapsed:0,fov:camera.fov,pitch,yaw};
         follow(motion);
@@ -184,8 +190,8 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
         }
         const dy = fly ? rise*distance*.75 : 0;
         if (dx||dz||dy) {
-            if (home && (spring || spec.walkFov) && focus<40) focus=spec.walkFov ?? 55;
-            home = false;
+            if (framed===0 && (spring || spec.walkFov) && focus<40) focus=spec.walkFov ?? 55;
+            framed=undefined;
             walking = true;
             input.moved();
         }
@@ -225,13 +231,15 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
         duration:rail.duration,
         resize(previousAspect) {
             if ((previousAspect<.8)===(camera.aspect<.8)) return;
-            if (motion?.end?.index===0) {
-                motion.end=preset(0);
+            const index=motion?.end?.index ?? framed;
+            const view=spec.views[index];
+            if (index!==0 && view?.portraitLift==null && view?.portraitYaw==null) return;
+            if (motion?.end?.index!==undefined) {
+                motion.end=preset(index);
                 const turn=motion.end.yaw-motion.yaw;
                 motion.end.yaw=motion.yaw+Math.atan2(Math.sin(turn),Math.cos(turn));
-            } else if (home) {
-                const view=spec.views[0];
-                focus=camera.fov=preset(0).fov;
+            } else {
+                focus=camera.fov=preset(index).fov;
                 if (motion?.type==='entry') motion.fov=focus*1.023;
                 yaw+=(camera.aspect<.8 ? 1 : -1)*(view.portraitYaw ?? 0);
                 orient();
@@ -244,6 +252,7 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
             orient();
         },
         play() {
+            rail.prepare(safe,crane);
             // Preserve the frame being shown, including a paused tour or a
             // partially completed button move. Never rewind the traffic clock.
             if (motion?.type==='arc' && motion.end.index!==undefined) {
@@ -266,7 +275,7 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
                 const end={fly:true,to,yaw:yaw+Math.atan2(Math.sin(turn),Math.cos(turn)),pitch:Math.asin(dir.y),fov};
                 motion={type:'arc',path,end,pitch,yaw,fov:camera.fov,u:0,resume:u,
                     duration:clamp(.64+eye.distanceTo(to)*.026,.64,2.7)};
-                home=walking=false;
+                framed=undefined; walking=false;
                 fly=true;
                 input.act(rail.act(u));
                 input.changed();
@@ -277,6 +286,7 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
             arrive(preset(Math.floor(cursor*4)));
             startTour(cursor);
         },
+        snap(index) { arrive(preset(index)); },
         goto(index) { moveTo(preset(index)); },
         turn(dx,dy,span) {
             interrupt();
@@ -288,6 +298,8 @@ export function navigation(camera, spec, blocked, input, spring, rail) {
         },
         zoom(delta) {
             interrupt();
+            // An authored view may reframe on rotation. A manual lens stays put.
+            framed=undefined;
             focus=clamp(focus*Math.exp(clamp(delta,-500,500)*.0011),15,89);
             input.moved();
         },

@@ -1,9 +1,144 @@
 import * as T from 'three';
-import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=89';
-import { fern } from './groundcover.js?v=89';
+import { MeshData, limb, roundedLimb, agedBark } from './flora.js?v=109';
+import { fern } from './groundcover.js?v=109';
 
 const { PI, sin, cos, abs, min, max, floor } = Math;
 const V = T.Vector3;
+
+// Anchor the pools of uplight to the trees. Both the detailed petals and
+// their distant cuts should warm from below and retain a cool upper rim.
+export const sakuraWash = `
+    uniform float washMix;
+    vec3 sakuraUplight(vec3 p) {
+        float underside=1.-smoothstep(4.5,9.8,p.y);
+        float pools=.5+.5*cos(1.13*p.z+.48*p.x)*cos(.94*p.x-.46*p.y);
+        return washMix*vec3(1.,.66,.59)*(.27+underside*(.32+.67*pools));
+    }
+`;
+
+// Sculpt one double cherry spur per cultivar, in the same local +Z frame
+// as the two orthographic cuts. Clusters share their stem and flutter origin.
+function spurShape(tile) {
+    const data=new MeshData(), rgb=new T.Color();
+    const vertex=(p,color,shade=1)=>{
+        rgb.setHex(color).multiplyScalar(shade);
+        data.vertex(p,p,0,0,rgb.r,rgb.g,rgb.b);
+    };
+    const stem=(a,b,r,color)=>{
+        const dir=b.clone().sub(a).normalize();
+        const x=new V(-dir.y,dir.x,0);
+        if(x.lengthSq()<.001) x.set(1,0,0);
+        const y=new V().crossVectors(dir,x.normalize());
+        const start=data.positions.length/3;
+        for(let i=0;i<5;i++) {
+            const t=i*2*PI/5;
+            const side=x.clone().multiplyScalar(r*cos(t)).addScaledVector(y,r*sin(t));
+            vertex(a.clone().add(side),color);
+            vertex(b.clone().addScaledVector(side,.64),color);
+            const j=start+i*2,k=start+((i+1)%5)*2;
+            data.indices.push(j,k,j+1,k,k+1,j+1);
+        }
+    };
+    function floret(root,theta,tilt,size) {
+        const face=new V(cos(theta),sin(theta),tilt).normalize();
+        const x=new V(-sin(theta),cos(theta),0), y=new V().crossVectors(face,x);
+        const petal=(a,r,s,h)=>root.clone().addScaledVector(face,h*size)
+            .addScaledVector(x,(r*cos(a)-s*sin(a))*size).addScaledVector(y,(r*sin(a)+s*cos(a))*size);
+        // A rose throat, cupped blade, folded shoulders and a split lip.
+        for(let i=0;i<10;i++) {
+            const a=i*2.4+theta, lift=i<5?.19:.52;
+            const length=i<5?1:.76;
+            const j=data.positions.length/3;
+            vertex(root,0xb43556);
+            for(const [r,s,h,color] of [
+                [.39,-.36,.068,0xf3a1b1],[.83,-.44,.14,0xffe0dd],[1,-.21,.1,0xfff8ed],
+                [.86,0,.03,0xffe8df],[1,.22,.1,0xfff9f2],[.81,.43,.14,0xffe6e3],
+                [.39,.36,.07,0xf3a1b1],[.54,0,-.06,0xffc9ce]
+            ]) vertex(petal(a,r*length,s*length,h+r*lift),color,.93+.07*cos(a));
+            for(let k=0;k<8;k++) data.indices.push(j+8,j+k,j+(k+1)%8);
+        }
+        for(let i=0;i<8;i++) {
+            const a=i*2.4, tip=.59+.17*cos(i*4);
+            const j=data.positions.length/3;
+            vertex(petal(a,.05,-.04,.08),0xf76d86);
+            vertex(petal(a,.25,0,tip),0xffedc5);
+            vertex(petal(a,.05,.04,.08),0xf76d86);
+            vertex(petal(a,.23,-.057,tip),0xffb635);
+            vertex(petal(a,.28,0,tip+.11),0xffdb70);
+            vertex(petal(a,.23,.057,tip),0xffb635);
+            data.indices.push(j,j+1,j+2,j+3,j+4,j+5);
+        }
+    }
+    const axis=t=>new V(.061*sin(t*4),.055*sin(t*6+tile)*t,t);
+    for(let i=0;i<8;i++) {
+        const a=i*2.4+tile, t=i/8;
+        const from=axis(t), reach=.18+.046*sin(tile+i*3)-.12*t*t;
+        const end=from.clone().add(new V(reach*cos(a),reach*sin(a),.22-.09*t));
+        stem(from,axis(t+.125),.009-.005*t,0x573a30);
+        stem(from,end,.0044,0x774a3d);
+        for(let j=0;j<5;j++) {
+            const base=from.clone().lerp(end,.42+.14*j);
+            const theta=a+j*2.4+.29*i, tilt=.38+.82*sin(theta*3.2);
+            const root=base.clone().addScaledVector(new V(cos(theta),sin(theta),tilt),.044);
+            stem(base,root,.0019,0x954b43);
+            floret(root,theta,tilt,.029+.005*sin(i*8+j+tile));
+        }
+    }
+    const geo=data.geometry();
+    geo.computeVertexNormals();
+    return geo;
+}
+
+export function floweringSpur(w,cards,tile,range) {
+    const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+    mat.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,{clockTime:w.clock,sunDir:w.sunDir,sunColor:w.sunColor,sunPower:w.sunPower,
+            washMix:w.washMix});
+        shader.vertexShader=sakuraWash+'uniform float clockTime; varying vec3 wash;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+            vec3 transformed=position;
+            float phase=dot(instanceMatrix[3].xz,vec2(.65,.38));
+            vec2 motion=position.z*vec2(.021*sin(phase+clockTime*1.6),.014*cos(phase+clockTime*2.1));
+            transformed+=vec3(motion,0.)*mat3(instanceMatrix);
+            wash=sakuraUplight((instanceMatrix*vec4(transformed,1.)).xyz);`);
+        shader.fragmentShader='uniform vec3 sunDir,sunColor; uniform float sunPower; varying vec3 wash;\n'+
+            shader.fragmentShader.replace('#include <opaque_fragment>',`
+                vec3 sun=mat3(viewMatrix)*sunDir;
+                float back=max(0.,-dot(normal,sun));
+                float scatter=pow(max(0.,-dot(normalize(vViewPosition),sun)),3.);
+                outgoingLight+=diffuseColor.rgb*sunColor*sunPower*(.044+back*(.13+.18*scatter));
+                vec3 petalNormal=inverseTransformDirection(normal,viewMatrix);
+                outgoingLight+=diffuseColor.rgb*wash*(.77-.31*petalNormal.y);
+                #include <opaque_fragment>`);
+    };
+    const mesh=new T.InstancedMesh(spurShape(tile),mat,cards.instanceMatrix.count);
+    const matrix=new T.Matrix4(),color=new T.Color(),sphere=new T.Sphere(new V(),.76);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.setColorAt(0,color);
+    mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+    mesh.receiveShadow=true;
+    mesh.frustumCulled=false;
+    w.scene.add(mesh);
+    // Run immediately after the corresponding card cell cull. The old
+    // silhouettes remain inexpensive shadow casters in the directional pass.
+    w.streetBatches.push((frustum,eye)=>{
+        let n=0;
+        for(let i=0;i<cards.count;i++) {
+            cards.getMatrixAt(i,matrix);
+            sphere.center.set(0,0,.5).applyMatrix4(matrix);
+            if(sphere.center.distanceToSquared(eye)>range*range || !frustum.intersectsSphere(sphere)) continue;
+            cards.getColorAt(i,color);
+            mesh.setMatrixAt(n,matrix);
+            mesh.setColorAt(n++,color);
+        }
+        mesh.count=n;
+        mesh.visible=n>0;
+        for(const attr of [mesh.instanceMatrix,mesh.instanceColor]) if(n) {
+            attr.clearUpdateRanges();
+            attr.addUpdateRange(0,n*attr.itemSize);
+            attr.needsUpdate=true;
+        }
+    });
+}
 
 // Street cherries have a high fork and are pruned back on the building side.
 // Each scaffold has a fan of smaller branches. Wind bends their tips only.
@@ -15,9 +150,10 @@ export function avenue(w, double) {
         map:w.foliageAtlas, vertexColors:true, side:T.DoubleSide, alphaTest:.39
     });
     spray.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms,{ time:w.clock, sunDir:w.sunDir, lightColor:w.sunColor });
-        shader.vertexShader = `
-            uniform float time;
+        Object.assign(shader.uniforms,{ time:w.clock, sunDir:w.sunDir, lightColor:w.sunColor,
+            washMix:w.washMix, sunPower:w.sunPower });
+        shader.vertexShader = sakuraWash + `
+            uniform float time, sunPower;
             uniform vec3 sunDir, lightColor;
             varying float coverage;
         ` + shader.vertexShader.replace('#include <begin_vertex>', `
@@ -32,7 +168,8 @@ export function avenue(w, double) {
             float key=.21+.82*diffuse+.32*through+.25*tip;
             float mottling=sin(1.3*position.x+position.y)*sin(1.6*position.y+position.z);
             key*=1.+.33*mottling;
-            vColor.rgb *= vec3(.154,.17,.217)+lightColor*key*.81;
+            vColor.rgb *= vec3(.154,.17,.217)+lightColor*key*min(.81,sunPower)
+                +sakuraUplight(position)*(.68+.32*tip);
             coverage = (.13+.87*smoothstep(.19,.67,abs(dot(normal,ray))))*smoothstep(.22,.82,dist);
         `);
         shader.fragmentShader='varying float coverage;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -158,6 +295,81 @@ export function avenue(w, double) {
         tiles.clear();
     }
     return {plant,finish};
+}
+
+// Raised midribs split the highlights across each leaf. Keep the darker
+// woody framework opaque so the low hedge has depth against the soil.
+export function hedgeShoots(w,roots,shade=1) {
+    if(!roots.length) return;
+    const data=new MeshData(),tint=new T.Color();
+    for(let j=0;j<(w.ultra?17:9);j++) {
+        const a=2.4*j, radius=.17+.29*(j%7)/6;
+        const tip=new V(radius*cos(a),1.06-.6*radius+.12*sin(2*a),radius*sin(a));
+        const foot=new V(tip.x*.28,-.027,tip.z*.28);
+        const mid=foot.clone().lerp(tip,.48).add(new V(.036*sin(a),0,.029*cos(2*a)));
+        limb(data,[foot,mid,tip],[.012,.006,.002],7);
+        for(let i=0;i<11;i++) {
+            const t=.26+.074*i, theta=i*2.4+a;
+            const origin=t<.48 ? foot.clone().lerp(mid,t/.48):mid.clone().lerp(tip,(t-.48)/.52);
+            const out=new V(cos(theta),.18+.58*sin(i+2*a),sin(theta)).normalize();
+            const across=new V(-sin(theta),0,cos(theta)).applyAxisAngle(out,.54*sin(theta));
+            const up=new V().crossVectors(across,out);
+            const len=.099+.029*sin(theta*3),steps=w.ultra?7:4;
+            const start=data.positions.length/3;
+            tint.setHSL(.218+.045*sin(a+i),.65+.19*cos(theta),.098+.119*t+.033*cos(a));
+            for(let k=0;k<=steps;k++) {
+                const u=k/steps;
+                for(let h=-1;h<=1;h++) {
+                    const point=origin.clone().addScaledVector(out,u*len)
+                        .addScaledVector(across,h*len*(.003+.235*sin(PI*u)**.78))
+                        .addScaledVector(up,len*((h===0?.24:.14)*sin(PI*u)-.21*u*u));
+                    const c=tint.clone().multiplyScalar(shade*(h===0?1.19:.81+.11*h));
+                    data.vertex(point,up,u,(h+1)*.5,c.r,c.g,c.b);
+                    if(k && h>-1) {
+                        const b=start+k*3+h+1;
+                        data.indices.push(b-4,b-3,b-1,b-3,b,b-1);
+                    }
+                }
+            }
+        }
+    }
+    // limb() writes a neutral bark tint. Negative U masks these vertices
+    // out of the vein pattern without an extra per-vertex attribute.
+    const geo=data.geometry();
+    const colors=geo.attributes.color;
+    for(let i=0;i<colors.count;i++) if(colors.getX(i)===colors.getZ(i)) {
+        const light=colors.getX(i);
+        colors.setXYZ(i,.085*light,.052*light,.026*light);
+        geo.attributes.uv.setX(i,-1);
+    }
+    geo.computeVertexNormals();
+    const foliage=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+    foliage.defines={USE_UV:''};
+    foliage.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,{sunDir:w.sunDir,sunPower:w.sunPower,sunColor:w.sunColor});
+        shader.fragmentShader='uniform vec3 sunDir,sunColor; uniform float sunPower;\n'+
+            shader.fragmentShader.replace('#include <opaque_fragment>',`
+                float r=abs(vUv.y-.5);
+                float vein=abs(fract(vUv.x*6.5-r*1.6)-.5);
+                float midrib=1.-smoothstep(.013,.039+fwidth(r),r);
+                float margin=(1.-smoothstep(.02,.067,vein))*(1.-smoothstep(.06,.45,fwidth(vein)));
+                float through=max(0.,-dot(normal,mat3(viewMatrix)*sunDir));
+                if(vUv.x>=0.) {
+                    outgoingLight+=diffuseColor.rgb*sunColor*through*sunPower*.074;
+                    outgoingLight*=1.+.22*midrib+.13*margin;
+                }
+                #include <opaque_fragment>`);
+    };
+    const plants=new T.InstancedMesh(geo,foliage,roots.length), frame=new T.Object3D();
+    roots.forEach(([x,y,z,h],i)=>{
+        frame.position.set(x,y,z);
+        frame.rotation.y=2.4*i;
+        frame.scale.setScalar(h);
+        frame.updateMatrix();
+        plants.setMatrixAt(i,frame.matrix);
+    });
+    plants.castShadow=plants.receiveShadow=true;
+    w.scene.add(plants);
 }
 
 // A continuous understory with fern fronds, new leaf tips and deep shadows.
