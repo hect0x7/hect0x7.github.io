@@ -216,6 +216,7 @@ export function film(w, gpu, camera) {
     const uniforms = {
         bloomMap:{value:glow.texture}, night:w.nightMix, horizon:w.sky.horizon, zenith:w.sky.zenith,
         colorMap:{value:target.texture}, depthMap:{value:target.depthTexture},
+        rain:{value:0}, grade:{value:0},
         invSize:{value:new T.Vector2()}, focal:{value:new T.Vector2()},
         maxNearBlur:{value:0}, maxFarBlur:{value:-1}, planes, focusMap:{value:null},
         haloMap:{value:glow.halo}, shaftMap:shafts.map, sunlight:shafts.strength,
@@ -326,6 +327,62 @@ export function film(w, gpu, camera) {
                 return tint*(.45+2.8*pow(mu,5.))*clear*range*.00032;
             }
             float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+            #ifdef STUDIO
+            uniform float rain;
+            uniform int grade;
+            // The depth buffer gives the slope of the visible surface, even on
+            // baked architecture. Suppress discontinuities along silhouettes.
+            vec3 wetPlate(vec3 c,vec3 p,vec3 ray,float d,float z){
+                vec3 dx=dFdx(p),dy=dFdy(p);
+                vec3 normal=cross(dx,dy);
+                normal*=inversesqrt(max(1.e-16,dot(normal,normal)));
+                vec3 sky=mix(horizon,zenith,.44);
+                vec3 fog=mix(sky,vec3(luma(sky)),.55)*vec3(.57,.67,.76);
+                c*=vec3(.80,.86,.93);
+                if(z<planes.y*.975){
+                    vec3 view=normalize(ray);
+                    vec3 bounce=reflect(view,normal);
+                    float edge=max(length(dx),length(dy))/(d*invSize.y*focal.y);
+                    float coat=smoothstep(.32,.93,normal.y)*(1.-smoothstep(7.,22.,edge));
+                    float rim=pow(1.-clamp(dot(-view,normal),0.,1.),4.);
+                    float key=pow(max(dot(bounce,rayDir),0.),52.);
+                    c+=coat*((.026+.17*rim)*sky+key*tint*mix(.35,.055,night));
+                }
+                return mix(c,fog,(1.-exp(-.017*d))*.24);
+            }
+            // Print curves are display-referred. Reuse the resolve's four
+            // neighbouring samples for ink contours and its noise for grain.
+            vec3 printStock(vec3 c,float detail,float noise){
+                float y=luma(c);
+                float mid=4.*y*(1.-y);
+                if(grade==1){
+                    // Portra: lifted cyan toe, warm midtones and a soft shoulder.
+                    vec3 toe=mix(vec3(.045,.057,.065),vec3(1.,.976,.928),c);
+                    return mix(vec3(luma(toe)),toe,.88)+vec3(.065,.031,.005)*mid+noise*.017;
+                }
+                if(grade==2){
+                    // Velvia: deep primaries, cooler shade, restrained highlights.
+                    float chroma=max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b);
+                    float boost=(1.-smoothstep(.34,.85,chroma))*(1.-smoothstep(.62,.98,y));
+                    vec3 dye=mix(vec3(y),c,1.+.24*boost);
+                    dye+=mid*vec3(.008,.004,.024);
+                    return mix(dye,smoothstep(vec3(.02),vec3(.99),dye),.29)+noise*.009;
+                }
+                if(grade==3){
+                    // Indigo and vermilion on warm paper. Rounded value steps
+                    // keep fine detail in the washes between carved lines.
+                    float v=y*8.;
+                    float tone=(floor(v)+smoothstep(.26,.74,fract(v)))/8.;
+                    vec3 ink=vec3(.066,.126,.167),paper=vec3(1.,.933,.80);
+                    vec3 wash=mix(ink,paper,tone)+(c-y)*vec3(.69,.55,.40);
+                    wash+=vec3(.06,-.015,-.035)*smoothstep(.12,.43,c.r-c.g);
+                    return mix(wash,ink,.60*smoothstep(.08,.46,-detail))+noise*.028;
+                }
+                float silver=dot(c,vec3(.31,.59,.10));
+                silver=mix(silver,smoothstep(.035,.967,silver),.46);
+                return vec3(.018+.969*silver+noise*(.018+.019*mid));
+            }
+            #endif
             void main(){
                 vec3 center=texture2D(colorMap,st).rgb;
                 vec2 px=invSize;
@@ -369,6 +426,9 @@ export function film(w, gpu, camera) {
                     float aerial=(1.-exp(-d*.0016))*(.022+.055*falloff);
                     color=mix(color,mix(horizon,zenith,.32),aerial);
                 }
+                #ifdef STUDIO
+                    if(rain>0.) color=mix(color,wetPlate(color,p,ray,d,z),rain);
+                #endif
                 color+=texture2D(bloomMap,st).rgb*mix(.057,.099,night);
                 color+=texture2D(haloMap,st).rgb*mix(.029,.046,night);
                 #ifdef SPRING
@@ -402,12 +462,30 @@ export function film(w, gpu, camera) {
                 gl_FragColor=vec4(color,1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
+                #ifdef STUDIO
+                    if(grade!=0) gl_FragColor.rgb=printStock(gl_FragColor.rgb,detail,noise-.5);
+                #endif
                 gl_FragColor.rgb+=(noise-.5)*.004;
             }`
     });
-    frame.add(new T.Mesh(geometry,material));
+    const screen=new T.Mesh(geometry,material);
+    frame.add(screen);
+    let studio;
     return {
         samples,
+        // Keep the original shader on clear/natural. The optional program
+        // shares all render targets and uniforms, including the focus history.
+        look(grade,rain) {
+            uniforms.grade.value=grade;
+            uniforms.rain.value=rain;
+            if (grade || rain) {
+                studio ??= new T.ShaderMaterial({
+                    uniforms,defines:{...material.defines,STUDIO:1},depthTest:false,depthWrite:false,
+                    vertexShader:material.vertexShader,fragmentShader:material.fragmentShader
+                });
+                screen.material=studio;
+            } else screen.material=material;
+        },
         // The HDR target survives presentation. A scene transition needs
         // just the final composite, never a second multi-million-face draw.
         present() { gpu.render(frame,ortho); },
@@ -453,6 +531,6 @@ export function film(w, gpu, camera) {
             uniforms.shadowDepth.value=w.sun.shadow.map.depthTexture;
             gpu.render(frame,ortho);
         },
-        dispose() { if (meter) meter.dispose(); shafts.dispose(); glow.dispose(); target.dispose(); geometry.dispose(); material.dispose(); }
+        dispose() { if (meter) meter.dispose(); shafts.dispose(); glow.dispose(); target.dispose(); geometry.dispose(); studio?.dispose(); material.dispose(); }
     };
 }

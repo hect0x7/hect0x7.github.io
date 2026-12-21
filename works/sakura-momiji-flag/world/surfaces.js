@@ -1,4 +1,4 @@
-import { loadBin } from './glb-assets.js?v=109';
+import { loadBin } from './glb-assets.js?v=110';
 import * as T from 'three';
 
 const up = new T.Vector3(0, 1, 0);
@@ -443,7 +443,7 @@ export function surfaces(w) {
             // Noise is sampled in a warped domain. Trilinear mips avoid
             // sharpening the horizon into isolated moving points.
             texture.anisotropy = name==='haze' ? 1 : w.anisotropy;
-            const path = new URL('../assets/surfaces/' + name + '.webp?v=109', import.meta.url);
+            const path = new URL('../assets/surfaces/' + name + '.webp?v=110', import.meta.url);
             w.load(w.readImage(path).then(image => {
                 if (w.signal.aborted) return;
                 texture.image = soil ? soilImage(image,name==='soil-n') : image;

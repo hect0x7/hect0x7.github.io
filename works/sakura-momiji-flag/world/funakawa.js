@@ -1,10 +1,10 @@
-import { staticPatches } from './surfaces.js?v=109';
-import { tateyama } from './tateyama.js?v=109';
-import { petalLight } from './tulips.js?v=109';
-import { gardens } from './cherry-avenue.js?v=109';
-import { MeshData, limb, roundedLimb } from './flora.js?v=109';
+import { staticPatches } from './surfaces.js?v=110';
+import { tateyama } from './tateyama.js?v=110';
+import { petalLight } from './tulips.js?v=110';
+import { gardens } from './cherry-avenue.js?v=110';
+import { MeshData, limb, roundedLimb } from './flora.js?v=110';
 import * as T from 'three';
-import { loadBin, loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
+import { loadBin, loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
 
 const { sin, cos, abs, min, max, PI, floor } = Math;
 const { lerp,smoothstep } = T.MathUtils;
@@ -489,6 +489,14 @@ function specimen(rape,level,leavesOnly=false) {
     return g;
 }
 
+// Give the open beds a little light from the western sky. Use the same
+// pigment and distance falloff on the sculpted flowers and their atlas LOD.
+const fieldLight=petalLight+`
+    vec3 twilightFill(vec3 dye,float openSky,float depth){
+        float blue=smoothstep(.2,.65,nightMix)*(1.-smoothstep(28.,65.,depth));
+        return dye*vec3(.085,.099,.146)*blue*(.34+.66*openSky);
+    }`;
+
 function gardenMaterial(w){
     const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.87});
     mat.onBeforeCompile=s=>{
@@ -518,7 +526,7 @@ function gardenMaterial(w){
                 transformed.x+=.073*cos(phase)*position.y*position.y;
                 transformed+=transpose(mat3(instanceMatrix))*vec3(.052,0.,.018)*wave*position.y*position.y;
             `);
-        s.fragmentShader=vary+petalLight+'uniform vec3 key,day;\n'+s.fragmentShader
+        s.fragmentShader=vary+fieldLight+'uniform vec3 key,day;\n'+s.fragmentShader
         .replace('#include <normal_fragment_maps>',`
             #include <normal_fragment_maps>
             // Resolve fine ribs only while they subtend several pixels.
@@ -549,6 +557,7 @@ function gardenMaterial(w){
                 float back=max(0.,-dot(normal,normalize(mat3(viewMatrix)*key)));
                 outgoingLight+=day*diffuseColor.rgb*vec3(.69,.44,.16)*back*y*(1.-nightMix);
             }
+            outgoingLight+=twilightFill(diffuseColor.rgb,smoothstep(.03,.85,y),length(vViewPosition));
             #include <opaque_fragment>
         `);
     };
@@ -747,7 +756,7 @@ function nursery(w,atlas) {
         fragmentShader:`
             uniform sampler2D atlas,blossoms;
             uniform vec3 sunColor,horizon;
-            ${petalLight}
+            ${fieldLight}
             varying vec2 st;
             varying vec3 shade;
             varying vec3 specimen;
@@ -783,7 +792,10 @@ function nursery(w,atlas) {
                 vec3 moon=tree ? vec3(.218,.163,.354) : vec3(.123,.162,.254);
                 vec3 color=pigment*shade*mix(skyLight,moon,blue);
                 if(tree)color+=pigment*shade*vec3(.051,.128,.203)*duskMix;
-                else if(tile<24.)color=petalLight(color,pigment*shade,smoothstep(.68,.98,y));
+                else if(tile<28.){
+                    if(tile<24.)color=petalLight(color,pigment*shade,smoothstep(.68,.98,y));
+                    color+=twilightFill(pigment*shade,smoothstep(.41,.88,y),depth);
+                }
                 gl_FragColor=vec4(mix(color,horizon,smoothstep(120.,880.,depth)*.07),1.);
             }`
     });

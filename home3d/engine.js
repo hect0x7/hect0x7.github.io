@@ -709,8 +709,11 @@ export function createHome3D(canvas, opts = {}) {
     const ceiling = lerp(0.78, 1 - st.sections.textBottom - 0.035, portrait);
     const seaY = clamp(lerp(0.285, 0.33, portrait), 0.22, Math.max(0.22, ceiling - 0.23));
     const sky = ceiling - seaY;
-    const radius = Math.min(0.85, aspect * 0.449, sky * 1.80);
-    const upright = clamp((sky * 0.5 / radius - 0.292) / 0.62, 0, 1);
+    // 竖屏按宽高的几何平均值取景，让拱脚延伸出画面，按短边限制银河的纵向拉伸。
+    const archSpan = aspect < 1 ? Math.sqrt(aspect) : aspect;
+    const radius = Math.min(0.85, archSpan * 0.449, sky * 1.80);
+    const rise = sky * 0.5 * Math.min(1, aspect);
+    const upright = clamp((rise / radius - 0.292) / 0.62, 0, 1);
     const altitude = sky * 0.537;
     const sunX = lerp(0.54, 0.5, portrait);
     const dusk = [sunX, seaY, radius, altitude];

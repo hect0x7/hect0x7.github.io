@@ -9,12 +9,16 @@ import { createOpticalPulseFX } from './avatar.js';
 
 export const WORLD_ORDER = ['bigbang', 'curvature', 'lensing', 'blackhole', 'lightcone'];
 
+export function supportsMerger(id) {
+  return id === 'curvature' || id === 'blackhole';
+}
+
 const WORLD_SPECS = [
-  { id: 'bigbang', modulePath: './worlds/worldBigBang.js?v=15', factoryNames: ['createWorld', 'createBigBangWorld', 'default'] },
-  { id: 'curvature', modulePath: './worlds/worldCurvature.js', factoryNames: ['createWorld', 'createCurvatureWorld', 'default'] },
+  { id: 'bigbang', modulePath: './worlds/worldBigBang.js?v=17', factoryNames: ['createWorld', 'createBigBangWorld', 'default'] },
+  { id: 'curvature', modulePath: './worlds/worldCurvature.js?v=18', factoryNames: ['createWorld', 'createCurvatureWorld', 'default'] },
   { id: 'lensing', modulePath: './worlds/worldLensing.js', factoryNames: ['createWorld', 'createLensingWorld', 'default'] },
-  { id: 'blackhole', modulePath: './worlds/worldBlackHole.js?v=15', factoryNames: ['createWorld', 'createBlackHoleWorld', 'default'] },
-  { id: 'lightcone', modulePath: './worlds/worldLightCone.js', factoryNames: ['createWorld', 'createLightConeWorld', 'default'] },
+  { id: 'blackhole', modulePath: './worlds/worldBlackHole.js?v=18', factoryNames: ['createWorld', 'createBlackHoleWorld', 'default'] },
+  { id: 'lightcone', modulePath: './worlds/worldLightCone.js?v=17', factoryNames: ['createWorld', 'createLightConeWorld', 'default'] },
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -388,6 +392,8 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   // 5. Ephemeral Optical Starlight Ripple FX (ZERO persistent floating ball!)
   const pulseFX = createOpticalPulseFX(THREE);
+  let mergerTime = -1;
+  let mass = 1;
 
   // 6. Camera, Pointer, Narrative & Auto-Story State
   let activeId = 'bigbang';
@@ -441,6 +447,25 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   function getActiveWorld() {
     return worlds[activeId];
+  }
+
+  function setMass(value) {
+    if (transition || activeId !== 'blackhole' || !Number.isFinite(value)) return;
+    mass = clamp(value, 0.65, 1.45);
+    worlds.blackhole.setMass?.(mass);
+  }
+
+  function triggerMerger() {
+    if (transition || mergerTime >= 0 || !supportsMerger(activeId)) return;
+    if (autoStory) setAutoStory(false);
+    audio.unlock();
+    mergerTime = 0;
+    callbacks.onMerger?.('inspiral');
+  }
+
+  function resetMerger() {
+    if (mergerTime >= 0) callbacks.onMerger?.(null);
+    mergerTime = -1;
   }
 
   function applyWorldAspect(world) {
@@ -597,6 +622,8 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   function enterWorldImmediate(targetId, { instantNarrative = false } = {}) {
     if (!worlds[targetId]) return;
     cancelGesture();
+    resetMerger();
+    canvas.style.cursor = '';
     const prevWorld = worlds[activeId];
     const nextWorld = worlds[targetId];
 
@@ -642,6 +669,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     if (targetId === activeId && !transition && holdAtProgress === null) return;
 
     cancelGesture();
+    resetMerger();
     const fromId = activeId;
     const style = forcedStyle || getTransitionStyle(fromId, targetId);
     const duration = getTransitionDuration(style);
@@ -948,7 +976,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
       const sweepT = clamp(storyTimer / 5.5, 0, 1);
       const sx = lerp(-0.55, 0.0, easeInOutCubic(sweepT));
       const sy = Math.sin(sweepT * Math.PI) * 0.18;
-      applySyntheticPointer((sx + 1) * 0.5, (1 - sy) * 0.5);
+      if (storyStep === 0) applySyntheticPointer((sx + 1) * 0.5, (1 - sy) * 0.5);
       if (storyStep === 0 && storyTimer >= 4.2) {
         storyStep = 1;
         advanceStory();
@@ -1055,7 +1083,19 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     camState.currentFov = world.entryPose.fov;
     syncCameraToPose(world.camera, camState.currentPos, camState.currentLook, camState.currentFov);
 
+    if (mergerTime >= 0) {
+      const previous = mergerTime;
+      mergerTime += dt;
+      // The pitch peak is 560 ms into the chirp. Both worlds coalesce at t=2.4.
+      if (previous < 1.84 && mergerTime >= 1.84) audio.playGravWaveChirp(1.35);
+      if (previous < 2.4 && mergerTime >= 2.4) callbacks.onMerger?.('ringdown');
+      if (mergerTime >= 5.5) {
+        mergerTime = -1;
+        callbacks.onMerger?.(null);
+      }
+    }
     const ctx = buildWorldCtx(dt, elapsed, world);
+    if (mergerTime >= 0) ctx.mergerTime = mergerTime;
     if (typeof world.update === 'function') {
       world.update(dt, elapsed, ctx);
     }
@@ -1182,10 +1222,11 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   function handlePointerDown(ev) {
     if (!ev.isPrimary || ev.button !== 0 || transition || holdingKey) return;
+    if (autoStory) setAutoStory(false);
     activePointer = ev.pointerId;
-    armHold();
     audio.unlock();
     updatePointerNdc(ev.clientX, ev.clientY);
+    armHold();
     isDragging = true;
     dragConsumedByWorld = false;
     lastPointerX = ev.clientX;
@@ -1196,6 +1237,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   function handlePointerMove(ev) {
     if (!ev.isPrimary || heldWorld || (isDragging && activePointer !== ev.pointerId)) return;
+    if (!isDragging && (autoStory || ev.target !== canvas)) return;
     updatePointerNdc(ev.clientX, ev.clientY);
 
     const world = getActiveWorld();
@@ -1207,7 +1249,8 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
       lastPointerX = ev.clientX;
       lastPointerY = ev.clientY;
       pointerTravel += Math.hypot(dx, dy);
-      if (pointerTravel >= 6) window.clearTimeout(holdTimer);
+      if (pointerTravel < 6) return;
+      window.clearTimeout(holdTimer);
 
       if (!transition && world) {
         raycaster.setFromCamera(pointerVec, world.camera);
@@ -1232,7 +1275,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
         }
       }
 
-      if (pointerTravel >= 6 && !transition && !dragConsumedByWorld) {
+      if (!transition && !dragConsumedByWorld) {
         if (autoStory) setAutoStory(false);
         camState.targetYaw -= dx * 0.0052;
         camState.targetPitch = clamp(camState.targetPitch - dy * 0.0042, -0.62, 0.62);
@@ -1294,9 +1337,13 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   }
 
   function handleKeyDown(ev) {
-    if (ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA')) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.target.matches?.('textarea, input:not([type=range]), [contenteditable]')) return;
+    if (ev.code === 'KeyG' && !ev.repeat) {
+      triggerMerger();
       return;
     }
+    if (ev.target.type === 'range' && !/^(KeyM|Digit[1-5])$/.test(ev.code)) return;
     audio.unlock();
     keysDown.add(ev.code);
 
@@ -1360,6 +1407,10 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
   rafId = window.requestAnimationFrame(tick);
 
   function setAutoStory(enabled) {
+    cancelGesture();
+    if (enabled) resetMerger();
+    callbacks.onHoverLabel?.('');
+    canvas.style.cursor = '';
     autoStory = !!enabled;
     storyTimer = 0;
     storyStep = 0;
@@ -1371,6 +1422,7 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
     const w = getActiveWorld();
     return {
       activeId,
+      sandbox: { mass, mergerTime },
       worldsLoaded: Object.fromEntries(
         WORLD_ORDER.map((id) => [id, !!(worlds[id] && !worlds[id].isPlaceholder)])
       ),
@@ -1499,6 +1551,8 @@ export async function createCosmicEngine({ canvas, audio, callbacks = {} }) {
 
   return {
     goTo,
+    setMass,
+    triggerMerger,
     setParam,
     triggerAction,
     advanceStory,

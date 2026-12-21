@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { forest, MeshData, limb, roundedLimb, agedBark } from './flora.js?v=109';
-import { minami } from './kyoto-basin.js?v=109';
-import { precinct, outerCourt } from './toji-halls.js?v=109';
-import { garden } from './toji-garden.js?v=109';
-import { plant } from './toji-maples.js?v=109';
+import { forest, MeshData, limb, roundedLimb, agedBark } from './flora.js?v=110';
+import { minami } from './kyoto-basin.js?v=110';
+import { precinct, outerCourt } from './toji-halls.js?v=110';
+import { garden } from './toji-garden.js?v=110';
+import { plant } from './toji-maples.js?v=110';
 
 // The frozen negative uses Z up and looks north. glTF +Y is elevation,
 // +Z is south. The water datum stays at exactly zero in all three passes.
@@ -246,12 +246,18 @@ export function build(w) {
     const level=surroundings(w);
     cityLights(w);
     const pond=w.mirror(new T.PlaneGeometry(52,72).rotateX(-Math.PI/2),-8,0,51,true,null,'hyotan');
+    // Only transmit light from the bed when looking down nearby. The
+    // low, long view of the pagoda retains the original mirror response.
+    pond.material.transparent=true;
     // Still water holds the dawn silhouette. Wind breaks the reflections
     // into small glints by sunset, without moving the foot of the pagoda.
     pond.material.fragmentShader='uniform float dawn,duskMix;\n'+pond.material.fragmentShader.replace(
         'clamp(slope*vec2(1.2,2.7)+eddy*.61,-.81,.81)',
         'clamp(slope*vec2(1.52,3.12)+eddy*.74,-1.02,1.02)*(1.-.68*dawn)'
-    ).replace('light,.38+.31*grazing','light,.32+.28*grazing+.17*dawn+.09*duskMix');
+    ).replace('light,.38+.31*grazing','light,.32+.28*grazing+.17*dawn+.09*duskMix')
+        .replace('gl_FragColor=vec4(water,1.);',`
+            float clarity=.46*smoothstep(.09,.53,eye.y)*(1.-smoothstep(9.,22.,range));
+            gl_FragColor=vec4(water,1.-clarity);`);
     return {
         views:[
             {eye:[.04,2.028,86],at:[-6.95,15.22,0],fov:53.68,portraitLift:12,portraitYaw:-.04},
@@ -266,6 +272,9 @@ export function build(w) {
         walkable:terrain.walkable,
         light:illumination(w),
         onLight(wash) {w.scatterScale.value=1-.93*wash;},
-        update(time,camera){update(camera);}
+        update(time,camera){
+            update(camera);
+            terrain.swim(time);
+        }
     };
 }

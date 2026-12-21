@@ -398,7 +398,7 @@ export function leaf(spring) {
     ctx.translate(64,64);
     ctx.fillStyle = 'white';
     if (spring) {
-        const petal = new Path2D('M0 60 Q-65 -8 -16 -57 L0 -44 L13 -58 Q65 -23 0 60');
+        const petal = new Path2D('M0 56 C-16 44 -34 12 -32 -22 C-30 -44 -16 -56 -5 -55 L0 -49 L5 -55 C16 -56 30 -44 32 -22 C34 12 16 44 0 56 Z');
         ctx.fill(petal);
     } else {
         ctx.strokeStyle = '#cca782';

@@ -4,7 +4,11 @@ const failures = new Map();
 export async function loadModule(url) {
     const count = failures.get(url) || 0;
     try {
-        return await import(count ? url + '&retry=' + count : url);
+        const module = await import(count ? url + '&retry=' + count : url);
+        if (!module.build) return module;
+        // Keep Three and the asset loader out of the initial 2D entry path.
+        const { buildWithAssets } = await import('./glb-assets.js?v=110');
+        return {...module, build:(w,name)=>buildWithAssets(module.build,w,name)};
     } catch (error) {
         failures.set(url, count + 1);
         throw error;

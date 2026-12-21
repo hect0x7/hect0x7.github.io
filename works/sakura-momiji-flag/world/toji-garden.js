@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { loadBin, loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=109';
+import { loadBin, loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=110';
+import { koiPond } from './life.js?v=110';
 
 // Metres, Y up. Preserve the grading and survey stations from grounds.py.
 const {abs, max, min, sin, cos, exp, hypot} = Math;
@@ -582,7 +583,16 @@ export function garden(w) {
     }
     rim.receiveShadow=rim.castShadow=true;
     w.scene.add(rim);
+    // Two shoals in the deeper water off the south bank and the trellis.
+    // Leave the centre of the pagoda reflection undisturbed.
+    const swim=koiPond(w,{y:0,scale:1.09,loops:[
+        {count:4,speed:.28,points:[[-2.6,81.25],[-4.4,79.9],[-5.1,77.4],
+            [-3.4,76.6],[-1.3,78.6],[-.26,80.5]]},
+        {count:5,speed:.34,points:[[4.6,65.4],[5.8,62.1],[8.2,60.2],
+            [10,61.85],[9.2,64.3],[6.5,66.1]]}
+    ]});
     return {
+        swim,
         ground:(x,z)=>crossing(x,z)??max(0,soil(x,z)),
         walkable:(x,z)=>x>-57 && x<159 && z>-96 && z<120 && (crossing(x,z)!==undefined || soil(x,z)>.23)
     };

@@ -4,6 +4,8 @@
 // -> dark-energy accelerated bell mouth filled with 3D spiral galaxies & golden-cobalt cosmic-web filaments.
 // Zero fog, zero UnrealBloomPass, zero workbench sliders.
 
+import { createDeepSky } from '../shared/deepSky.js';
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function rand() {
@@ -36,79 +38,6 @@ function trumpetRadius(u) {
   const t = (uc - U_CMB) / (1.0 - U_CMB); // 0 at CMB -> 1 at right bell mouth
   // Gentle linear expansion through Dark Ages + concave dark-energy acceleration into wide right mouth
   return 3.0 + 1.35 * t + 4.45 * Math.pow(t, 2.55);
-}
-
-/**
- * Crisp circular deep-space pinprick starfield (ShaderMaterial Points — zero square pixels!).
- */
-function createCircularStarfield(THREE, count, minR, maxR, seed, disposables) {
-  const rand = mulberry32(seed);
-  const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  const sizes = new Float32Array(count);
-
-  const palette = [
-    new THREE.Color(0xffffff),
-    new THREE.Color(0xcfe4ff),
-    new THREE.Color(0xffe5b8),
-    new THREE.Color(0xa6c8ff),
-    new THREE.Color(0xffd296),
-  ];
-
-  for (let i = 0; i < count; i++) {
-    const u = rand() * 2 - 1;
-    const phi = rand() * Math.PI * 2;
-    const r = minR + rand() * (maxR - minR);
-    const s = Math.sqrt(Math.max(0, 1 - u * u));
-    positions[i * 3] = Math.cos(phi) * s * r;
-    positions[i * 3 + 1] = u * r;
-    positions[i * 3 + 2] = Math.sin(phi) * s * r;
-
-    const c = palette[Math.floor(rand() * palette.length)];
-    const bright = 0.38 + Math.pow(rand(), 2.0) * 0.62;
-    colors[i * 3] = c.r * bright;
-    colors[i * 3 + 1] = c.g * bright;
-    colors[i * 3 + 2] = c.b * bright;
-    sizes[i] = 1.4 + Math.pow(rand(), 3.2) * 3.2;
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-  disposables.push(geo);
-
-  const mat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */ `
-      attribute float aSize;
-      attribute vec3 color;
-      varying vec3 vColor;
-      void main() {
-        vColor = color;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize * (220.0 / max(-mv.z, 1.0)), 1.1, 5.8);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec3 vColor;
-      void main() {
-        vec2 p = (gl_PointCoord - 0.5) * 2.0;
-        float r = length(p);
-        if (r > 1.0) discard;
-        float core = exp(-r * r * 6.0);
-        float rim = smoothstep(1.0, 0.25, r) * 0.28;
-        float a = clamp(core + rim, 0.0, 1.0);
-        gl_FragColor = vec4(vColor * (core * 1.45 + rim), a);
-      }
-    `,
-  });
-  disposables.push(mat);
-
-  return new THREE.Points(geo, mat);
 }
 
 /**
@@ -206,9 +135,7 @@ export function createWorld(THREE, shared) {
   rimLight.position.set(12, 16, 24);
   scene.add(rimLight);
 
-  // --- 1. Pitch-Black Star-Dotted Deep Space Background ---
-  const starField = createCircularStarfield(THREE, 2200, 44, 240, 400138, disposables);
-  scene.add(starField);
+  const skyNoise = createDeepSky(THREE, scene, disposables, mulberry32(400138), .42);
 
   const trumpetRoot = new THREE.Group();
   scene.add(trumpetRoot);
@@ -220,7 +147,12 @@ export function createWorld(THREE, shared) {
   trumpetRoot.add(apexGroup);
 
   // Pure additive optical diffraction starburst (no opaque depth-clipping sphere!)
-  const apexFlareUniforms = { uTime: { value: 0 }, uBoost: { value: 1.0 } };
+  const apexFlareUniforms = {
+    uTime: { value: 0 },
+    uBoost: { value: 1 },
+    uNoise: { value: skyNoise },
+    uCorona: { value: 1 },
+  };
   const apexFlareMat = trackMat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -235,34 +167,56 @@ export function createWorld(THREE, shared) {
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      uniform float uBoost;
+      uniform float uBoost, uCorona;
+      uniform sampler2D uNoise;
       varying vec2 vUv;
+
+      vec3 turbulence(vec2 p) {
+        float amp = .44;
+        vec3 n = vec3(0.);
+        for (int i=0; i<6; i++) {
+          n += amp * (texture2D(uNoise,p / 256.).rgb - .5);
+          p = mat2(1.74,1.11,-1.11,1.74) * p + 5.;
+          amp *= .61;
+        }
+        return n;
+      }
+
       void main() {
-        vec2 p = (vUv - 0.5) * 2.0;
+        vec2 p = (vUv - .5) * 2.;
         float r = length(p);
-        float a = atan(p.y, p.x);
+        if (r > 1.) discard;
+        float angle = atan(p.y,p.x);
 
-        float core = exp(-r * r * 62.0) * 2.4;
-        float innerGlow = exp(-r * 7.5) * 0.92;
-        // Crisp 4-point primary + delicate 4-point diagonal diffraction spikes
-        float spH = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 2.6) * 1.15;
-        float spV = exp(-abs(p.x) * 44.0) * exp(-abs(p.y) * 2.6) * 1.15;
-        vec2 pr = mat2(0.7071, -0.7071, 0.7071, 0.7071) * p;
-        float spD1 = exp(-abs(pr.y) * 52.0) * exp(-abs(pr.x) * 4.2) * 0.55;
-        float spD2 = exp(-abs(pr.x) * 52.0) * exp(-abs(pr.y) * 4.2) * 0.55;
+        // Differential rotation shears a turbulent gas volume into braids of
+        // luminous threads. Their cool outer edges fade as inflation begins.
+        float curl = 1.13*log(.05+r) - .078*uTime / (.48+r);
+        vec2 q = mat2(cos(curl),sin(curl),-sin(curl),cos(curl)) * p;
+        vec3 swirl = turbulence(q*5. + uTime*.046);
+        vec3 gas = turbulence(q*12. + swirl.xy*2.6 - uTime*.068);
+        float phase = angle*3. + curl*2.9 + swirl.z*3. + gas.y*1.1;
+        float arm = pow(.5+.5*cos(phase), 2.);
+        float dust = max(0., .42 + gas.x*2. + swirl.x*1.6);
+        float strand = exp(-abs(gas.z+.1*swirl.x)*18.);
+        float flux = (.19+arm) * dust * (.44 + strand) * exp(-r*3.);
+        vec3 shell = mix(vec3(1.,.32,.055), vec3(.3,.49,.96), smoothstep(.32,.82,r+gas.g));
+        vec3 col = shell * flux * uCorona * 1.33;
+        float shafts = texture2D(uNoise, normalize(p + 1e-5)*.28).a;
+        col += vec3(1.,.46,.15) * (.18 + shafts*.38) * exp(-r*9.5) * uCorona;
 
-        float shimmer = 0.95 + 0.05 * sin(uTime * 3.0 + a * 4.0);
-        vec3 ivory = vec3(1.0, 0.99, 0.95);
-        vec3 amber = vec3(1.0, 0.62, 0.14);
-        float total = (core + innerGlow + spH + spV + spD1 + spD2) * shimmer * uBoost * smoothstep(1.0, 0.74, r);
-        vec3 col = mix(amber, ivory, smoothstep(0.32, 0.03, r)) * total;
-        float alpha = clamp(total, 0.0, 1.0);
-        if (alpha < 0.004) discard;
-        gl_FragColor = vec4(col, alpha);
+        // Diffraction and the anamorphic streak stay narrow through the charge.
+        float spike = exp(-abs(p.y)*285. - abs(p.x)*4.6);
+        float crossSpike = exp(-abs(p.x)*228. - abs(p.y)*15.);
+        vec2 pr = mat2(.7071, -.7071, .7071, .7071) * p;
+        float diagonal = exp(-min(abs(pr.x),abs(pr.y))*196. - r*16.);
+        col += vec3(1.,.61,.24) * (spike*.84 + crossSpike*.52 + diagonal*.36);
+        col += vec3(1.,.58,.2) * exp(-r*18.) * 1.62;
+        col += vec3(1.,.98,.91) * exp(-r*r*1120.) * 2.72;
+        gl_FragColor = vec4(col * uBoost, 1. - smoothstep(.63,1.,r));
       }
     `,
   }));
-  const apexFlareQuad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(5.4, 5.4)), apexFlareMat);
+  const apexFlareQuad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(18, 18)), apexFlareMat);
   apexFlareQuad.renderOrder = 8;
   apexGroup.add(apexFlareQuad);
 
@@ -354,25 +308,25 @@ export function createWorld(THREE, shared) {
         float latLine = 1.0 - clamp(abs(fract(latCoord - 0.5) - 0.5) / (latFw * 1.15), 0.0, 1.0);
         // Emphasize CMB boundary ring (u = 0.171875) & open right bell mouth (u = 1.0)
         float mouthRim = smoothstep(0.990, 0.999, u);
-        float cmbRing = exp(-pow((u - 0.171875) * 95.0, 2.0));
+        float cmbDistance = abs(u - .171875);
+        float cmbRing = exp(-cmbDistance*205.);
+        float afterglow = exp(-cmbDistance*30.) * (.6 + .4*exp(-abs(uReveal-.24)*8.));
 
-        // Epoch 1: Fiery translucent golden-amber inflation plasma filaments with dark troughs (v4_01_trumpet.png!)
-        float inInflation = smoothstep(0.178, 0.162, u);
-        float plasmaF = fbm(vec2(u * 30.0 - uTime * 0.45, theta * 4.5 + u * 6.0));
-        float plasmaF2 = fbm(vec2(u * 62.0 - uTime * 0.72, theta * 9.0 - plasmaF * 2.8));
-        float ridge1 = pow(1.0 - abs(plasmaF * 2.0 - 1.0), 2.6);
-        float ridge2 = pow(1.0 - abs(plasmaF2 * 2.0 - 1.0), 3.6);
-        float plasmaFilament = clamp(ridge1 * 0.62 + ridge2 * 0.72, 0.0, 1.0);
+        // Filaments are advected from the hot core toward the surface of last
+        // scattering. Cylindrical coordinates keep the surface seam continuous.
+        float inInflation = 1. - smoothstep(.16,.174,u);
+        vec2 radial = vec2(cos(theta),sin(theta));
+        vec2 drift = vec2(u*11. - uTime*.37, u*6. - uTime*.18);
+        float flow = fbm(radial * 3.2 + drift) - .47;
+        float hot = fbm(radial * 10.2 + drift*1.75 + flow*2.6);
+        float fine = fbm(radial * 21. + drift*3.1 + hot*1.95);
+        float strand = exp(-abs(hot-.48)*19.);
+        float strandFine = exp(-abs(fine-.46)*15.);
+        float plasmaFilament = clamp(.65*strand + .45*strandFine + .48*flow, 0., 1.);
         float apexHot = exp(-u * 18.0);
-
-        vec3 cTrough = vec3(0.055, 0.012, 0.002); // deep dark burnt-amber troughs between filaments
-        vec3 cOrange = vec3(1.120, 0.300, 0.014); // #ff7b14 fiery orange plasma
-        vec3 cGold   = vec3(1.550, 0.780, 0.095); // #ffbe48 bright golden veins
-        vec3 cIvory  = vec3(2.150, 1.720, 0.850); // #fff0b8 hot apex & filament knots
-
-        vec3 inflationCol = mix(cTrough, cOrange, smoothstep(0.10, 0.55, plasmaFilament));
-        inflationCol = mix(inflationCol, cGold, smoothstep(0.48, 0.82, plasmaFilament));
-        inflationCol = mix(inflationCol, cIvory, smoothstep(0.78, 0.96, plasmaFilament + apexHot * 0.65));
+        vec3 inflationCol = mix(vec3(.045,.002,.0001),vec3(.66,.078,.003), .15 + plasmaFilament);
+        inflationCol += vec3(1.4,.38,.08)*plasmaFilament*plasmaFilament;
+        inflationCol += vec3(1.65,.76,.26)*apexHot*hot;
 
         // Epoch 2..4: Ultra-clean translucent sapphire glass shell (#02041b -> #3858a8 Fresnel rim)
         vec3 glassDeep = vec3(0.002, 0.006, 0.024);
@@ -382,14 +336,15 @@ export function createWorld(THREE, shared) {
         // Hairline champagne-gold coordinate meridians & rings (#fbe3a8 linearized)
         vec3 colGoldLine = vec3(0.92, 0.66, 0.24);
         vec3 colBlueLine = vec3(0.18, 0.44, 0.95);
-        float grid = max(lonLine * 0.68, latLine * 0.82);
+        float grid = max(lonLine * .68, latLine * .82) * (1. - .86*inInflation);
 
         vec3 col = mix(sapphireCol, inflationCol, inInflation);
         col += mix(colGoldLine, colBlueLine, 0.22 * (1.0 - inInflation)) * grid * (0.64 + 0.32 * fresnel);
-        col += colGoldLine * (mouthRim * 0.68 + cmbRing * 0.88);
+        col += colGoldLine * (mouthRim * .68 + cmbRing * .88);
+        col += mix(vec3(.08,.35,.91),vec3(1.,.36,.08),inInflation) * afterglow * (hot + strand);
 
         // Crisp luminous expanding light-front band right at u ≈ uReveal during live playback!
-        float frontWave = exp(-pow((u - uReveal) * 42.0, 2.0)) * step(0.04, uReveal) * smoothstep(0.99, 0.92, uReveal);
+        float frontWave = exp(-abs(u - uReveal) * 66.) * smoothstep(.04,.07,uReveal) * (1.-smoothstep(.92,.99,uReveal));
         col += vec3(1.15, 0.86, 0.42) * frontWave * 1.15;
 
         // Keep both inflation cone & post-CMB glass sleekly translucent (zero opaque eggshell wall!)
@@ -398,7 +353,7 @@ export function createWorld(THREE, shared) {
           0.14 + plasmaFilament * 0.68 + fresnel * 0.26 + apexHot * 0.42,
           inInflation
         );
-        float alpha = clamp(baseAlpha + frontWave * 0.50, 0.0, 0.90) * revealMask;
+        float alpha = clamp(baseAlpha + frontWave * .50 + afterglow * .26, 0.0, 0.90) * revealMask;
         if (alpha < 0.005) discard;
 
         gl_FragColor = vec4(col, alpha);
@@ -464,6 +419,54 @@ export function createWorld(THREE, shared) {
   axialBeam.position.set(X_MIN + 2.75, 0, 0);
   trumpetRoot.add(axialBeam);
 
+  // A single draw call for the interior plasma. Each bundle follows a different
+  // helical streamline, cooling into a diffuse afterglow as it crosses the CMB.
+  const streamSeeds = new Float32Array(11520 * 3);
+  const seedStream = mulberry32(138380);
+  for (let i = 0; i < streamSeeds.length; i++) streamSeeds[i] = seedStream();
+  const streamGeo = trackGeo(new THREE.BufferGeometry());
+  streamGeo.setAttribute('position', new THREE.BufferAttribute(streamSeeds, 3));
+  const streamMat = trackMat(new THREE.ShaderMaterial({
+    uniforms: trumpetUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      uniform float uTime, uReveal;
+      varying vec3 vEmission;
+      void main() {
+        float bundle = floor(position.z*44.);
+        float t = fract(position.x + uTime*.156);
+        float u = t*.45;
+        float age = u/.171875;
+        float width = fract(position.z*44.)-.5;
+        float wind = .3*sin(bundle*8.32 + age*4. - uTime*.86);
+        float theta = bundle*2.41 + age*.76 + wind + width*.063;
+        float radius = 3.*min(1.,pow(age,.88))*(.66+.24*sin(bundle*1.31)+.054*position.y);
+        vec3 pos = vec3(-16.+32.*u, radius*cos(theta), radius*sin(theta));
+        float decoupled = smoothstep(.88,1.18,age);
+        vec4 mv = modelViewMatrix * vec4(pos,1.);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((64.+position.y*89.) / max(.1,-mv.z), 1., 8.);
+        float fade = smoothstep(u-.008,u+.045,uReveal) * smoothstep(.02,.18,t) * (1.-smoothstep(.4,1.,t));
+        vec3 thermal = mix(vec3(1.,.39,.04),vec3(.18,.54,1.),decoupled);
+        vEmission = thermal * (.19+.47*position.y) * fade;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vEmission;
+      void main() {
+        vec2 p = gl_PointCoord*2.-1.;
+        gl_FragColor = vec4(vEmission, exp(-dot(p,p)*3.5));
+      }
+    `,
+  }));
+  const streams = new THREE.Points(streamGeo, streamMat);
+  streams.frustumCulled = false;
+  streams.raycast = () => {};
+  streams.renderOrder = 5;
+  trumpetRoot.add(streams);
+
   // --- 4. Epoch 2: Crisp Vertical Circular Planck CMB Disk at x = -10.5 (R = 3.0) ---
   const cmbDiskGroup = new THREE.Group();
   cmbDiskGroup.position.set(-10.5, 0, 0);
@@ -472,6 +475,7 @@ export function createWorld(THREE, shared) {
 
   const cmbDiskUniforms = {
     uCmbMap: { value: cmbTex },
+    uReveal: trumpetUniforms.uReveal,
     uOpacity: { value: 1.0 },
   };
   const cmbDiskMat = trackMat(new THREE.ShaderMaterial({
@@ -487,6 +491,7 @@ export function createWorld(THREE, shared) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uCmbMap;
+      uniform float uReveal;
       uniform float uOpacity;
       varying vec2 vUv;
 
@@ -525,6 +530,9 @@ export function createWorld(THREE, shared) {
         planck = mix(planck, cGold, smoothstep(0.45, 0.75, temp));
         planck = mix(planck, cIvory, smoothstep(0.74, 0.95, temp));
         vec3 col = mix(tex * 1.25, planck, 0.62);
+        float release = exp(-abs(uReveal-.215 - fine*.031)*14.);
+        col += vec3(.64,.33,.09) * release * (.35 + fine);
+        col += vec3(.17,.52,.98) * exp(-abs(r-.86)*12.) * (.48 + release*.3);
 
         // Crisp subtle champagne-gold circular rim bezel
         float rim = smoothstep(0.93, 0.995, r);
@@ -536,7 +544,15 @@ export function createWorld(THREE, shared) {
       }
     `,
   }));
-  const cmbDisk = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2.98, 64)), cmbDiskMat);
+  // Bow the surface toward the later epochs so the temperature anisotropies
+  // remain visible from the initial side-on camera, even midway through inflation.
+  const cmbSurface = trackGeo(new THREE.RingGeometry(0, 2.98, 96, 26));
+  const cap = cmbSurface.attributes.position;
+  for (let i = 0; i < cap.count; i++) {
+    const r = Math.hypot(cap.getX(i), cap.getY(i)) / 2.98;
+    cap.setZ(i, 1.47 * (1 - r * r));
+  }
+  const cmbDisk = new THREE.Mesh(cmbSurface, cmbDiskMat);
   cmbDisk.name = 'PlanckCMBDisk';
   cmbDisk.renderOrder = 3;
   cmbDiskGroup.add(cmbDisk);
@@ -891,6 +907,7 @@ export function createWorld(THREE, shared) {
   }));
   const chargeDust = new THREE.Points(chargeGeo, chargeMat);
   chargeDust.frustumCulled = false;
+  chargeDust.raycast = () => {};
   chargeDust.visible = false;
   apexGroup.add(chargeDust);
 
@@ -987,11 +1004,12 @@ export function createWorld(THREE, shared) {
     // Hide trumpet shell & axial beam completely at opening point (e <= 0.035) so landing is a pure solitary spark!
     const hasStarted = e > 0.035;
     trumpetShell.visible = hasStarted;
-    axialBeam.visible = hasStarted;
+    axialBeam.visible = streams.visible = hasStarted;
 
     // Apex singularity core stays heroically visible as the glowing left spark!
     const initBoost = 1.0 + Math.max(0, 1.0 - e * 6.0) * 0.35;
     apexFlareUniforms.uBoost.value = initBoost;
+    apexFlareUniforms.uCorona.value = 1 - THREE.MathUtils.smoothstep(e, .025, .22);
 
     // Vertical Planck CMB slice pops crisply into existence right as expansion sweeps past x = -10.5 (u = 0.172)
     const cmbT = Math.max(0, Math.min(1, (e - (U_CMB - 0.02)) / 0.08));
@@ -1097,12 +1115,13 @@ export function createWorld(THREE, shared) {
       if (releaseAge > 1.18) releasedPower = 0;
     }
     const power = charge + releasedPower * Math.max(0, 1.0 - releaseAge / 1.18);
-    chargeDust.visible = power > 0;
+    const ambientDust = apexFlareUniforms.uCorona.value * .13;
+    chargeDust.visible = power + ambientDust > 0;
     chargeUniforms.uAge.value = elapsed;
-    chargeUniforms.uPull.value = power;
+    chargeUniforms.uPull.value = power + ambientDust;
     chargeUniforms.uBlast.value = releasedPower > 0 ? releaseAge : 0;
     const flash = releasedPower * Math.exp(-releaseAge * 7.0);
-    apexFlareQuad.scale.setScalar(((evoCurrent < 0.08 ? 1.25 : 0.95) + power * 0.64 + flash * 2.5) * breathe);
+    apexFlareQuad.scale.setScalar((.68 + .57*apexFlareUniforms.uCorona.value + power*.30 + flash*1.75) * breathe);
 
     syncNarrative(evoCurrent, ctx, false);
 
@@ -1124,7 +1143,6 @@ export function createWorld(THREE, shared) {
 
     portalRing1.rotation.z = elapsed * 0.62;
     portalRing2.rotation.y = -elapsed * 0.85;
-    starField.rotation.y = elapsed * 0.0035;
   }
 
   function onPointerMove(raycaster) {

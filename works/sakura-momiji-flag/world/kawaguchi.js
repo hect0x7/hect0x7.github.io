@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { bank, trail, kairo, hempTube } from './kairo.js?v=109';
-import { frameMaples, lakeForest } from './lakeside-maples.js?v=109';
-import { loadGlb, sceneAssetUrl, registerGlbColliders } from './glb-assets.js?v=109';
+import { bank, trail, kairo, hempTube } from './kairo.js?v=110';
+import { frameMaples, lakeForest } from './lakeside-maples.js?v=110';
+import { soaringFlock } from './life.js?v=110';
+import { loadGlb, sceneAssetUrl, registerGlbColliders } from './glb-assets.js?v=110';
 
 const { sin, cos, exp, abs, hypot, max, min, floor } = Math;
 const { lerp, smoothstep } = T.MathUtils;
@@ -176,7 +177,7 @@ const linearBake=`
 // deltas. Keep the original elevation samples for walking and relighting.
 const size=1024;
 async function readSummit(signal) {
-    const response=await fetch(new URL('../assets/fuji.dem?v=109',import.meta.url),{signal});
+    const response=await fetch(new URL('../assets/fuji.dem?v=110',import.meta.url),{signal});
     if(!response.ok) throw new Error('Fuji terrain '+response.status);
     const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
     const m=new Int16Array(await new Response(stream).arrayBuffer());
@@ -1102,7 +1103,7 @@ export function build(w) {
         if(z< -300) for(const sample of grids) height=max(height,sample(x,z));
         return height;
     };
-    const {ground:promenadeHeight,hemp}=kairo(w,terrain,pierFinish(w));
+    const {ground:promenadeHeight,hemp}=kairo(w,terrain,pierFinish(w),forest.bark);
     frameMaples(w,forest.atlas,forest.bark);
     const buildShore=woodland(w,terrain);
     let bridge=()=>null;
@@ -1125,6 +1126,7 @@ export function build(w) {
         w.lantern(x,terrain(x,z)-.025,z,.92);
     const updateBoat=mooredBoat(w,hemp);
     const updateLake=lake(w);
+    const kites=soaringFlock(w,{x:20,y:29,z:-149,rx:28,rz:19,count:5,scale:1.07});
     clipBanks(w.scene);
     return {
         partition:()=>forest.update,
@@ -1146,6 +1148,7 @@ export function build(w) {
         update(time,camera) {
             updateBoat(time);
             updateLake(time,camera);
+            kites(time);
         }
     };
 }

@@ -6,7 +6,7 @@ const WORKS = [
   {
     slug: "sakura-momiji-flag",
     shortTitle: { ja: "花と葉の物語", en: "Blossoms & Leaves" },
-    updatedOn: "2026-12-17",
+    updatedOn: "2026-12-21",
     featured: true,
     cover: "works/sakura-momiji-flag/assets/hero-two-seasons.webp",
     title: {
@@ -91,7 +91,7 @@ const WORKS = [
   {
     slug: "cosmic-spacetime",
     shortTitle: { zh: "时空织物", ja: "時空の織物", en: "Spacetime" },
-    updatedOn: "2026-11-26",
+    updatedOn: "2026-12-21",
     cover: "works/cosmic-spacetime/cover.webp",
     title: {
       zh: "时空织物 · 从大爆炸到光锥",

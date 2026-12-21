@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { MeshData, limb, roundedLimb } from './flora.js?v=109';
-import { loadBin, loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=109';
+import { MeshData, limb, roundedLimb } from './flora.js?v=110';
+import { loadBin, loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=110';
 
 const url=file=>sceneAssetUrl('10_arashiyama',file);
 const {sin,cos,abs,min,max,floor,hypot}=Math;
@@ -373,6 +373,11 @@ function scarlet(w,{leaves,forms,limbs}) {
                 tint=(pigment*(fill+sun*power*beam)+vec3(.025,.004,.001)*(1.-night))*light;
                 float rim=1.-abs(dot(n,eye));
                 tint+=smoothstep(.2,1.,night)*vec3(.007,.016,.052)*light*(.39+.66*rim+.44*thin);
+                // Grazing moonlight catches the folded lobes over the left
+                // bank. Leave the thicker midrib and sheltered faces dark.
+                float lip=smoothstep(.24,.92,rim)*(.42+.58*back)*(1.-.63*rib);
+                float west=1.-smoothstep(-1.2,.4,center.x);
+                tint+=vec3(.026,.055,.108)*light*lip*west*smoothstep(.2,1.,night);
                 vein=rib;
                 gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(p,1.);
             }`,

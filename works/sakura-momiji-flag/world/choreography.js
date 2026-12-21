@@ -6,11 +6,15 @@ const {sin,cos,atan2,PI}=Math;
 // Only obstructed sightlines need control points. Keys are the two button
 // numbers in ascending order. Reverse trips retrace the same clear passage.
 const bends={
-    osakaMint:{14:[[-12.021,27.422,39.257]]},
-    // Stay below the cherries until the far bank opens up.
-    philosophy:{
-        24:[[4.092,2.664,46.413],[5.426,13.793,48.656]],
-        34:[[4.332,4.607,26.424],[5.174,21.376,39.935]]
+    // Swing out over open water for the reverse angle. Enter and leave
+    // the greenway below the blossom arch, then climb above the channel.
+    chidorigafuchi:{
+        12:[[-14,4.4,12]],
+        13:[[-15,8.2,-1.5]],
+        14:[[-6,23,-30],[-125,34,-89]],
+        23:[[-9,5.2,13],[-18,8.7,-.5]],
+        24:[[7,28,-52]],
+        34:[[0,8.1,0],[10,32,-29]]
     },
     funakawa:{34:[[-79.065,30.422,34.748]]},
     sumaura:{12:[[-28.988,50.087,-4.303]],13:[[-15.553,53.891,-1.404]],23:[[-44.23,38.684,-7.202]]},

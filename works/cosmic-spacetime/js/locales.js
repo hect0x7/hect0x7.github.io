@@ -17,6 +17,12 @@ export const controls = {
       "光锥"
     ],
     "sound": "宇宙声景",
+    "lab": "相对论实验",
+    "merge": "双星并合",
+    "merging": "并合中",
+    "inspiral": "双星越靠越近，绕转加快，引力波的频率随之升高",
+    "ringdown": "双星并合，最后几道波峰向外传播，余振逐渐消退",
+    "mass": "质量",
     "play": "自动播放完整五幕宇宙叙事",
     "pause": "暂停自动叙事"
   },
@@ -37,6 +43,12 @@ export const controls = {
       "光円錐"
     ],
     "sound": "宇宙の音",
+    "lab": "相対論の実験",
+    "merge": "連星合体",
+    "merging": "合体中",
+    "inspiral": "連星の間隔が縮まり、公転が速くなるにつれて重力波の周波数も上がります",
+    "ringdown": "合体後、最後の波が広がり、振動は次第に弱まります",
+    "mass": "質量",
     "play": "全五幕を自動再生",
     "pause": "自動再生を一時停止"
   },
@@ -57,6 +69,12 @@ export const controls = {
       "Light cone"
     ],
     "sound": "Cosmic soundscape",
+    "lab": "Relativity lab",
+    "merge": "Merge pair",
+    "merging": "Merging",
+    "inspiral": "The pair spirals inward. Each orbit is faster, and the waves rise in pitch.",
+    "ringdown": "The pair has merged. The last crests travel outward as the remnant settles.",
+    "mass": "Mass",
     "play": "Play all five chapters",
     "pause": "Pause the story"
   }

@@ -1,13 +1,14 @@
 import * as T from 'three';
-import { canopy, forestLOD } from './lakeside-maples.js?v=109';
-import { MeshData, roundedLimb, limb, agedBark } from './flora.js?v=109';
-import { fern } from './groundcover.js?v=109';
-import { staticPatches } from './surfaces.js?v=109';
-import { stageHalf, halls, koyasu, taisan, shrineGround, shrineClear } from './kiyomizu-halls.js?v=109';
-import { basin, foothillHaze } from './kyoto-basin.js?v=109';
+import { canopy, forestLOD } from './lakeside-maples.js?v=110';
+import { MeshData, roundedLimb, limb, agedBark } from './flora.js?v=110';
+import { fern } from './groundcover.js?v=110';
+import { staticPatches } from './surfaces.js?v=110';
+import { stageHalf, halls, koyasu, taisan, shrineGround, shrineClear } from './kiyomizu-halls.js?v=110';
+import { basin, foothillHaze } from './kyoto-basin.js?v=110';
 
-import { grade, reserve, pilgrimPaths, valleyPath, valleyLevel } from './kiyomizu-paths.js?v=109';
-import { teaClear, teaGround } from './kiyomizu-otowa.js?v=109';
+import { grade, reserve, pilgrimPaths, valleyPath, valleyLevel } from './kiyomizu-paths.js?v=110';
+import { teaClear, teaGround } from './kiyomizu-otowa.js?v=110';
+import { incenseSmoke, soaringFlock } from './life.js?v=110';
 
 const {sin,cos,exp,hypot,abs,min,max,floor,PI}=Math;
 const {smoothstep,clamp,lerp}=T.MathUtils;
@@ -914,6 +915,35 @@ function lightCrowns(w,mat) {
     };
 }
 
+function jokoro(w,x,z) {
+    const bronze=new T.MeshStandardMaterial({color:0x48605a,roughness:.52,metalness:.38});
+    const lip=new T.MeshStandardMaterial({color:0xae8248,roughness:.37,metalness:.44});
+    const ash=new T.MeshLambertMaterial({color:0x928477});
+    const sticks=new T.MeshLambertMaterial({color:0x6f4934});
+    const ember=new T.MeshBasicMaterial({color:0xff581c});
+    // Turn the foot, stem and bowl in one piece. Leave the lip open so
+    // the ash bed is visible from the Okuno-in side of the terrace.
+    const profile=[[.35,0],[.35,.06],[.316,.086],[.28,.1],[.2,.15],[.116,.23],
+        [.106,.36],[.17,.39],[.17,.42],[.137,.45],[.18,.51],[.32,.55],
+        [.406,.62],[.45,.72],[.449,.813],[.42,.86],[.45,.88],[.45,.908],
+        [.388,.908],[.379,.862],[.354,.81]];
+    const bowl=w.mesh(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),48),bronze);
+    bowl.position.set(x,16,z);
+    bowl.name='Jokoro';
+    for(const [h,r] of [[.074,.329],[.412,.171],[.798,.45],[.887,.453]])
+        w.beam(lip,[x,16+h,z],[x,16.014+h,z],r,r,48);
+    w.beam(ash,[x,16.8,z],[x,16.854,z],.368,.38,40);
+    for(let i=0;i<17;i++) {
+        const a=2.4*i,r=.037*Math.sqrt(i),h=17.04+.087*cos(i*11);
+        const dx=r*cos(a),dz=r*sin(a);
+        const tip=[x+1.29*dx,h,z+1.29*dz];
+        w.beam(sticks,[x+dx,16.84,z+dz],tip,.004);
+        w.beam(ember,tip,[tip[0],h+.009,tip[2]],.0045);
+    }
+    w.block(x,z,.89,.89,16,17.12);
+    incenseSmoke(w,{sources:[[x,17.07,z],[x+.084,17.02,z+.086]]});
+}
+
 export function build(w) {
     w.overstoryTiles=[];
     w.overstory=mesh=>w.overstoryTiles.push(mesh);
@@ -936,7 +966,10 @@ export function build(w) {
     outcrops(site,soil);
     const leafDetail=foreground(site,soil);
     basin(w,w.soil);
+    jokoro(w,-5.85,17.77);
+    const kites=soaringFlock(w,{x:-73,y:32,z:22,rx:22,rz:19,count:6,scale:1.32});
     return {
+        update:kites,
         partition(groups) {
             // Planting has now emitted both shared atlas materials and
             // the individual shoots used within arm's reach.

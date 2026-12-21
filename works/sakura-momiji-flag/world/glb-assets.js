@@ -1,7 +1,7 @@
-import { foreground } from './loading.js?v=109';
+import { foreground } from './loading.js?v=110';
 import * as T from 'three';
-import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js?v=109';
-import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js?v=109';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js?v=110';
+import { MeshoptDecoder } from '../vendor/libs/meshopt_decoder.module.js?v=110';
 
 export const ASSET_VERSION = '100';
 
@@ -22,11 +22,12 @@ export function sceneAssetUrl(sceneDir, file) {
     return url.href;
 }
 
-// manifest.json v100: runtime bytes and file counts (exclude source notes).
+// v100: count only the manifest files requested by the current builders.
 const budgets = {
-    osakaMint: [7154190,4], philosophy: [7341942,3], fushimi: [7494754,4],
-    funakawa: [7746594,3], sumaura: [6269186,5], yoshino: [5157602,4],
-    kawaguchi: [6377910,3], kiyomizu: [8364976,4], rurikoin: [6427654,3],
+    chidorigafuchi: [0,0], daigoji: [0,0],
+    fushimi: [7309822,3],
+    funakawa: [7746594,3], sumaura: [5998312,3], yoshino: [4887004,3],
+    kawaguchi: [6055014,2], kiyomizu: [7688172,1], rurikoin: [6427654,3],
     arashiyama: [6761852,3], toji: [9558314,10], miyajima: [7737180,2]
 };
 
@@ -54,8 +55,10 @@ export function sceneProgress(name, report) {
         }
         const size = Math.max(received, shared + (headers >= count ? known : estimate));
         const ready = headers >= count && complete === files.size;
-        percent = Math.max(percent, ready ? 84 : Math.min(83, Math.floor(84 * received / size)));
-        report(percent, received, size);
+        const ratio = size > 0 ? Math.floor(84 * received / size) : 0;
+        percent = Math.max(percent, ready ? 84 : Math.min(83, ratio));
+        if (size > 0) report(percent, received, size);
+        else report(percent);
     };
 }
 
@@ -76,14 +79,19 @@ function backoff(ms, signal) {
 }
 
 async function readBytes(response, signal, onBytes) {
+    // Content-Length can describe compressed bytes. The stream is decoded.
+    const length = response.headers.has('Content-Encoding') ? null : response.headers.get('Content-Length');
+    const total = Number(length);
+    function finish(size) {
+        signal.throwIfAborted();
+        if (!size || (length !== null && size !== total)) throw new TypeError('Incomplete asset stream');
+        onBytes?.(size, size, true);
+    }
     if (!response.body?.getReader) {
         const bytes = await response.arrayBuffer();
-        signal.throwIfAborted();
-        onBytes?.(bytes.byteLength, bytes.byteLength, true);
+        finish(bytes.byteLength);
         return bytes;
     }
-    // Content-Length can describe compressed bytes. The stream is decoded.
-    const total = response.headers.has('Content-Encoding') ? 0 : Number(response.headers.get('Content-Length'));
     // Keep just one copy of a large GLB when its length is known. For
     // chunked responses or mismatched headers grow the buffer as needed.
     let bytes = new Uint8Array(total > 0 && total <= 16*1024*1024 ? total : 0);
@@ -114,7 +122,7 @@ async function readBytes(response, signal, onBytes) {
     } finally {
         reader.releaseLock();
     }
-    onBytes?.(loaded, loaded, true);
+    finish(loaded);
     return loaded === bytes.length ? bytes.buffer : bytes.buffer.slice(0, loaded);
 }
 
@@ -124,7 +132,8 @@ export async function fetchResilient(url, signal, {onBytes, retries=3}={}) {
         signal.throwIfAborted();
         try {
             const response = await fetch(url, {signal});
-            if (response.ok) return await readBytes(response, signal, onBytes);
+            if (response.status === 200 && !response.headers.has('Content-Range'))
+                return await readBytes(response, signal, onBytes);
             response.body?.cancel().catch(()=>{});
             const error = new Error(url + ' HTTP ' + response.status);
             if ([408,429].includes(response.status) || response.status >= 500) error.name='NetworkError';
@@ -139,10 +148,129 @@ export async function fetchResilient(url, signal, {onBytes, retries=3}={}) {
     }
 }
 
-export function loadBin(url, w) {
-    const onBytes = w.progress?.bind(null,url);
+const prefix = 'sakura-momiji-3d-v', bucket = prefix + ASSET_VERSION;
+let disk;
+async function openStorage() {
+    try {
+        const storage = globalThis.caches;
+        if (!storage) return;
+        const cache = await storage.open(bucket);
+        storage.keys().then(names => Promise.all(names
+            .filter(name => name.startsWith(prefix) && name !== bucket)
+            .map(name => storage.delete(name)))).catch(()=>{});
+        return cache;
+    } catch { /* Storage can be disabled even on secure origins. */ }
+}
+
+const shared = new URL('../assets/', import.meta.url);
+function assetKey(url) {
+    const key = new URL(url, document.baseURI);
+    if (key.origin !== location.origin || !key.searchParams.get('v')) return;
+    const base = new URL(assetBase(), location.href);
+    const model = base.origin === key.origin && key.pathname.startsWith(base.pathname)
+        && /\.(glb|bin|webp|png|jpe?g)$/i.test(key.pathname);
+    const local = key.pathname.startsWith(shared.pathname)
+        && /^(fuji\.dem|(?:trees|surfaces)\/.+\.(?:webp|png|jpe?g))$/i.test(key.pathname.slice(shared.pathname.length));
+    if (!model && !local) return;
+    key.hash = '';
+    return key.href;
+}
+
+async function readAsset(key, signal, onBytes) {
+    const cache = await (disk ??= openStorage());
+    signal.throwIfAborted();
+    let bytes;
+    if (cache) {
+        try {
+            const hit = await cache.match(key);
+            if (hit) {
+                const data = await hit.arrayBuffer();
+                if (hit.status === 200 && !hit.headers.has('Content-Range') &&
+                    data.byteLength && data.byteLength === Number(hit.headers.get('Content-Length')))
+                    bytes = data;
+                else await cache.delete(key);
+            }
+        } catch { /* A failed disk read is a miss. */ }
+    }
+    signal.throwIfAborted();
+    if (bytes) {
+        onBytes?.(bytes.byteLength, bytes.byteLength, true);
+        return {bytes};
+    }
+    bytes = await fetchResilient(key, signal, {onBytes});
+    if (new URL(key).pathname.endsWith('.glb') &&
+        (bytes.byteLength < 12 || new DataView(bytes).getUint32(8,true) !== bytes.byteLength))
+        throw new Error(key + ' invalid GLB length');
+    return {bytes, cache};
+}
+
+// A visit has one cancellation signal, even for subgroups with their own w.
+// Share only raw reads. A retry has a fresh signal and cannot inherit failures.
+const visits = new WeakMap();
+export async function loadBin(url, w) {
+    const {signal} = w;
+    signal.throwIfAborted();
+    const key = assetKey(url);
+    const onBytes = w.progress?.bind(null,key || url);
     onBytes?.(0,0,false);
-    return fetchResilient(url, w.signal, {onBytes});
+    if (!key) return fetchResilient(url, signal, {onBytes});
+    let files = visits.get(signal);
+    if (!files) {
+        files = new Map();
+        visits.set(signal, files);
+        signal.addEventListener('abort', () => visits.delete(signal), {once:true});
+    }
+    const pending = files.get(key);
+    if (!pending) files.set(key, readAsset(key, signal, onBytes));
+    const {bytes} = await files.get(key);
+    signal.throwIfAborted();
+    if (pending) onBytes?.(bytes.byteLength, bytes.byteLength, true);
+    return bytes;
+}
+
+function persist(signal) {
+    const files = visits.get(signal);
+    if (!files) return;
+    visits.delete(signal);
+    for (const [key, request] of files) {
+        request.then(({bytes, cache}) => {
+            if (!cache || signal.aborted) return;
+            const headers = {'Content-Length':String(bytes.byteLength)};
+            return cache.put(key, new Response(bytes, {status:200, headers}));
+        }).catch(()=>{}); // Quota or storage failures never fail a visit.
+    }
+}
+
+// Kawaguchi starts its gzip DEM directly with fetch during synchronous build.
+// Adapt only that call, restoring fetch before any asynchronous work resumes.
+function buildTerrain(build, w, name) {
+    const original = globalThis.fetch;
+    try {
+        globalThis.fetch = (url, options) => {
+            if (options?.signal === w.signal && url instanceof URL &&
+                url.origin === location.origin && url.pathname === shared.pathname + 'fuji.dem')
+                return loadBin(url, w).then(bytes => new Response(bytes));
+            return original(url, options);
+        };
+        return build(w,name);
+    } finally {
+        globalThis.fetch = original;
+    }
+}
+
+export function buildWithAssets(build, w, name) {
+    const spec = name === 'kawaguchi' ? buildTerrain(build,w,name) : build(w,name);
+    // The engine renders only after *all* w.load promises have passed image,
+    // model/material, layout and DEM validation. Never publish one sibling
+    // while another can still fail. Preserve the scene's own reflection pass.
+    const {scene, signal} = w;
+    const after = scene.onAfterRender;
+    scene.onAfterRender = function(...args) {
+        scene.onAfterRender = after;
+        after.apply(this,args);
+        persist(signal);
+    };
+    return spec;
 }
 
 // Return the texture immediately for material construction. The engine awaits

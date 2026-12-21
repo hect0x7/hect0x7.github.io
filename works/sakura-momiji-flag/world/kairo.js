@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { mergeGeometries, mergeVertices } from '../vendor/utils/BufferGeometryUtils.js?v=109';
-import { fern } from './groundcover.js?v=109';
-import { mapleBlade, randomStream } from './lakeside-maples.js?v=109';
+import { mergeGeometries, mergeVertices } from '../vendor/utils/BufferGeometryUtils.js?v=110';
+import { fern } from './groundcover.js?v=110';
+import { mapleBlade, randomStream } from './lakeside-maples.js?v=110';
 
 const { abs, sin, cos, PI, max, min } = Math;
 const { smoothstep, lerp } = T.MathUtils;
@@ -587,6 +587,26 @@ function amenities(w,terrain) {
     w.glow(pool,0,8.5);
 }
 
+function corridorBark(w,bark) {
+    // Keep the bark and normal scans registered on both trunk LODs. Select
+    // trees by their fixed roots so the grain never slides as the eye moves.
+    w.enhanceMicroDetail(bark,{tile:.26,normal:.29,roughness:.73,contrast:.39,range:12});
+    const finish=bark.onBeforeCompile,key=bark.customProgramCacheKey();
+    bark.customProgramCacheKey=()=>key+' kairo bark';
+    bark.onBeforeCompile=function(shader,renderer) {
+        finish.call(this,shader,renderer);
+        shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`
+            #include <uv_vertex>
+            #ifdef USE_INSTANCING
+                vec2 root=instanceMatrix[3].xz-vec2(-8.,18.);
+                float grove=1.-smoothstep(6.,12.,length(root*vec2(1.,.56)));
+                vec2 grainScale=1.+vec2(.58,.39)*grove;
+                vMapUv*=grainScale;
+                vNormalMapUv*=grainScale;
+            #endif`);
+    };
+}
+
 function grove(w,terrain) {
     const { rng, tree } = w;
     const leaves=[0x973420,0xc54922,0x832033,0xc96a2b,0xd49b31,0xb48c38,0x9a2c1a];
@@ -902,7 +922,8 @@ function leafDrifts(w,ground,{blade,mat}) {
     w.scene.add(litter);
 }
 
-export function kairo(w,terrain,boards) {
+export function kairo(w,terrain,boards,bark) {
+    corridorBark(w,bark);
     const hemp=hempMaterial(w), leaves=fallenLeaf(w);
     landing(w,hemp,leaves);
     crossings(w);

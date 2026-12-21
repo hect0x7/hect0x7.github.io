@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { streets, streetGrid, cityAir, basinAir } from './kyoto-streets.js?v=109';
+import { streets, streetGrid, cityAir, basinAir } from './kyoto-streets.js?v=110';
 
 const { sin, cos, hypot, abs, PI } = Math;
 const { smoothstep } = T.MathUtils;

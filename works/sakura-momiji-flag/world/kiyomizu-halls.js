@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { loadGlb, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
-import { otowa } from './kiyomizu-otowa.js?v=109';
+import { loadGlb, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
+import { otowa } from './kiyomizu-otowa.js?v=110';
 
 const {abs, min, max, ceil, round, hypot} = Math;
 const {lerp,smoothstep} = T.MathUtils;

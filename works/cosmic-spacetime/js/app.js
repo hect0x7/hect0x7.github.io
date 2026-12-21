@@ -1,6 +1,6 @@
-import { controls, caption } from './locales.js?v=1';
+import { controls, caption } from './locales.js?v=4';
 import { createAudioEngine } from './audio.js';
-import { createCosmicEngine } from './engine.js?v=15';
+import { createCosmicEngine, supportsMerger } from './engine.js?v=18';
 
 const ACT_META = {
   bigbang: {
@@ -50,6 +50,11 @@ async function boot() {
     btnAudio: document.getElementById('btnAudio'),
     btnAutoStory: document.getElementById('btnAutoStory'),
     autoStoryLabel: document.getElementById('autoStoryLabel'),
+    lab: document.getElementById('sandbox'),
+    merger: document.getElementById('btnMerger'),
+    mass: document.getElementById('massControl'),
+    dial: document.getElementById('massDial'),
+    value: document.getElementById('massValue'),
   };
   if (!els.canvas) return;
 
@@ -61,6 +66,27 @@ async function boot() {
   let cueRevealTimer = null;
   let isAutoStory = false;
   let hoverText = '';
+  let transitioning = false;
+  let mergerPhase = null;
+
+  function syncCue() {
+    let cue = mergerPhase ? controls[Portfolio.lang][mergerPhase] : caption(currentCue);
+    if (isAutoStory || transitioning) cue = '';
+    els.narrativeCue.textContent = cue;
+    els.narrativeCue.classList.toggle('is-hidden', !cue);
+  }
+
+  function syncLab() {
+    const act = document.body.dataset.act;
+    const copy = controls[Portfolio.lang];
+    els.lab.hidden = isAutoStory || transitioning || !supportsMerger(act);
+    els.lab.setAttribute('aria-label', copy.lab);
+    els.mass.hidden = act !== 'blackhole';
+    els.mass.querySelector('span').textContent = copy.mass;
+    els.merger.disabled = !!mergerPhase;
+    els.merger.querySelector('span').textContent = mergerPhase ? copy.merging : copy.merge;
+    syncCue();
+  }
 
   function applyNarrative(line, cue, { instant = false } = {}) {
     const nextLine = typeof line === 'string' ? line.trim() : '';
@@ -89,24 +115,18 @@ async function boot() {
     if (els.narrativeCue && (cueChanged || lineChanged)) {
       currentCue = nextCue;
       if (cueRevealTimer) window.clearTimeout(cueRevealTimer);
-      if (!nextCue) {
-        els.narrativeCue.classList.add('is-hidden');
-        els.narrativeCue.textContent = '';
-      } else if (instant) {
-        els.narrativeCue.textContent = caption(nextCue);
-        els.narrativeCue.classList.remove('is-hidden');
+      if (!nextCue || instant || mergerPhase) {
+        syncCue();
       } else {
         els.narrativeCue.classList.add('is-hidden');
-        cueRevealTimer = window.setTimeout(() => {
-          els.narrativeCue.textContent = caption(nextCue);
-          els.narrativeCue.classList.remove('is-hidden');
-        }, lineChanged ? 1200 : 320);
+        cueRevealTimer = window.setTimeout(syncCue, lineChanged ? 1200 : 320);
       }
     }
   }
 
   function syncChapterHeader(actId, worldInfo = null) {
     document.body.dataset.act = actId;
+    syncLab();
     if (ready && location.hash !== '#' + actId) history.replaceState(null, '', '#' + actId);
     els.chapters.forEach(link => {
       if (link.hash === '#' + actId) link.setAttribute('aria-current', 'step');
@@ -140,6 +160,7 @@ async function boot() {
 
   function syncAutoStoryUI(enabled) {
     isAutoStory = !!enabled;
+    syncLab();
     if (els.btnAutoStory) {
       els.btnAutoStory.classList.toggle('is-active', isAutoStory);
       els.btnAutoStory.setAttribute('aria-pressed', String(isAutoStory));
@@ -170,7 +191,8 @@ async function boot() {
     const meta = ACT_META[document.body.dataset.act];
     els.chapterTitle.textContent = caption(meta.title);
     els.narrativeLine.textContent = caption(currentLine || meta.line);
-    els.narrativeCue.textContent = caption(currentLine ? currentCue : meta.cue);
+    if (!currentLine) currentCue = meta.cue;
+    syncCue();
     els.hoverPartPill.textContent = caption(hoverText);
   });
   if (isStatic) return;
@@ -200,10 +222,25 @@ async function boot() {
       onAutoStoryChange(on) {
         syncAutoStoryUI(on);
       },
+      onTransitionState(active) {
+        transitioning = active;
+        syncLab();
+      },
+      onMerger(phase) {
+        mergerPhase = phase;
+        syncLab();
+      },
     },
   });
 
   ready = true;
+  els.merger.addEventListener('click', engine.triggerMerger);
+  els.dial.addEventListener('input', () => {
+    const mass = els.dial.valueAsNumber;
+    engine.setMass(mass);
+    els.value.value = mass.toFixed(2) + '×';
+    els.dial.setAttribute('aria-valuetext', els.value.value);
+  });
   if (Object.hasOwn(ACT_META, selectedAct) && selectedAct !== 'bigbang') engine.goTo(selectedAct, true);
   els.chapters.forEach(link => {
     link.addEventListener('click', (ev) => {
@@ -228,8 +265,7 @@ async function boot() {
     els.btnAutoStory.addEventListener('click', () => {
       audio.unlock();
       audio.playClickTone();
-      const next = engine.setAutoStory(!isAutoStory);
-      syncAutoStoryUI(next);
+      engine.setAutoStory(!isAutoStory);
     });
   }
 

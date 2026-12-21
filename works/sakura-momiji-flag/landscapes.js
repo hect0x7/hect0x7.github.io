@@ -1,27 +1,11 @@
-import { foreground, loadModule } from './world/loading.js?v=109';
-import { createSoundscape } from './world/soundscape.js?v=109';
-import { savePostcard } from './world/postcard.js?v=109';
+import { foreground, loadModule } from './world/loading.js?v=110';
+import { createSoundscape } from './world/soundscape.js?v=110';
+import { savePostcard } from './world/postcard.js?v=110';
 
 // The photo stays in the story. All walks share one WebGL context.
 const places = {
-    osakaMint: {
-        badge:'02　OSAKA', moods:['dawn','dusk','night'],
-        times:{
-            zh:['晨光','暮金','夜樱'],
-            ja:['朝の光','夕映え','夜桜'],
-            en:['Morning','Golden hour','Night sakura']
-        }
-    },
-    philosophy: {
-        badge:'03　KYOTO', moods:['dusk','dawn','night'],
-        times:{
-            zh:['暮色','晨光','夜樱'],
-            ja:['夕暮れ','朝の光','夜桜'],
-            en:['Sunset','Morning','Night sakura']
-        }
-    },
     fushimi: {
-        badge:'04　KYOTO', moods:['dusk','dawn','night'],
+        badge:'02　KYOTO', moods:['dusk','dawn','night'],
         times:{
             zh:['暮金','晨光','夜灯'],
             ja:['夕映え','朝の光','宵灯り'],
@@ -29,7 +13,7 @@ const places = {
         }
     },
     funakawa: {
-        badge:'05　TOYAMA', moods:['dawn','dusk','blue'],
+        badge:'03　TOYAMA', moods:['dawn','dusk','blue'],
         times:{
             zh:['晨光','夕照','暮蓝'],
             ja:['朝の光','夕映え','薄暮'],
@@ -37,7 +21,7 @@ const places = {
         }
     },
     sumaura: {
-        badge:'06　KOBE', moods:['dusk','dawn','blue'],
+        badge:'04　KOBE', moods:['dusk','dawn','blue'],
         times:{
             zh:['夕照','晨光','暮蓝'],
             ja:['夕映え','朝の光','薄暮'],
@@ -45,11 +29,27 @@ const places = {
         }
     },
     yoshino: {
-        badge:'07　NARA', moods:['dawn','dusk','blue'],
+        badge:'05　NARA', moods:['dawn','dusk','blue'],
         times:{
             zh:['晨光','夕照','暮蓝'],
             ja:['朝の光','夕映え','薄暮'],
             en:['Morning','Sunset','Blue hour']
+        }
+    },
+    chidorigafuchi: {
+        badge:'06　TOKYO', moods:['night','dusk','dawn'],
+        times:{
+            zh:['夜樱','暮金','晨光'],
+            ja:['夜桜','夕映え','朝の光'],
+            en:['Night sakura','Golden hour','Morning']
+        }
+    },
+    daigoji: {
+        badge:'07　KYOTO', moods:['night','dawn','dusk'],
+        times:{
+            zh:['夜樱','晨光','暮紫'],
+            ja:['夜桜','朝の光','夕映え'],
+            en:['Night sakura','Morning','Violet dusk']
         }
     },
     kawaguchi: {
@@ -103,13 +103,18 @@ const places = {
 };
 const copy = {
     zh: {
+        original:'原图',live:'3D 实景',split:'3D 实景与原图对照，3D 实景占比',
+        atlas:'十二景',director:'摄影',weather:'天气',timeOfDay:'时分',seasons:['春 · 樱','秋 · 枫'],
+        skies:['晴朗','花吹雪','细雨','萤火·雪舞'],maples:'红叶雨',weatherFailed:'天气加载失败，请重试',
+        grades:['原色','胶片暖调','反转浓彩','浮世绘雅调','银盐黑白'],stock:'胶片色调',focal:'焦距',
+        scope:'电影宽银幕',fold:'收起',snap:'拍明信片',auto:'自动',
         link:'复制直链',copied:'已复制直链',copyFailed:'复制失败，请复制地址栏链接',
         recovering:'显卡连接中断，正在等待恢复…',paused:'图形渲染已暂停。请重试或返回故事页。',
         unavailable:'加载失败，请检查网络后重试。',timeout:'加载超时，请检查网络后重试。',retry:'重新加载',skip:'3 秒后继续连展',
         sound:'开启环境声',mute:'关闭环境声',postcard:'保存明信片',saved:'已保存明信片',failed:'明信片保存失败，请重试',
         prev:'上一景',next:'下一景',tour:'巡游',stop:'停止巡游',single:'单景',series:'12 景连展',
-        osakaMint:['大阪造币局','原图樱花通道','花穹深处','红砖古馆','樱海俯瞰'],
-        philosophy:['京都哲学之道','原图疏水花道','石桥观花筏','町家樱檐','疏水全景'],
+        chidorigafuchi:['东京千鸟之渊','夜樱护城河原景','石垣夜舟','千鸟渊绿道','俯瞰千鸟之渊'],
+        daigoji:['京都醍醐寺','弁天堂夜樱原景','朱桥凭栏','枝垂樱庭','醍醐山俯瞰'],
         fushimi:['京都伏见十石舟','原图水道行舟','拱桥俯舟','酒藏柳岸','伏见樱水全景'],
         funakawa:['富山舟川','原图四重奏','郁金香花径','舟川樱堤','高空瞰雪山花海'],
         sumaura:['神户须磨浦','原图樱坡观海','临海展望台','樱花山径','高空瞰须磨海湾'],
@@ -128,13 +133,18 @@ const copy = {
         touch:'拖动环顾 · 左下摇杆移动 · 双击显示界面', up:'上升',down:'下降',stick:'移动'
     },
     ja: {
+        original:'原画',live:'3D 実景',split:'3D 実景と原画の比較、3D 実景の表示割合',
+        atlas:'十二景',director:'撮影',weather:'天気',timeOfDay:'時間帯',seasons:['春・桜','秋・紅葉'],
+        skies:['晴れ','花吹雪','小雨','蛍と初雪'],maples:'紅葉吹雪',weatherFailed:'天気を読み込めません。もう一度お試しください',
+        grades:['原色','ポートラ','ベルビア','浮世絵','銀塩白黒'],stock:'フィルム',focal:'焦点距離',
+        scope:'シネマスコープ',fold:'閉じる',snap:'撮影して保存',auto:'自動',
         link:'リンクをコピー',copied:'リンクをコピーしました',copyFailed:'アドレスバーからリンクをコピーしてください',
         recovering:'グラフィックスの復旧を待っています…',paused:'描画を一時停止しました。再試行するか、物語に戻ってください。',
         unavailable:'読み込めませんでした。通信状態をご確認ください。',timeout:'読み込みがタイムアウトしました。',retry:'もう一度読み込む',skip:'3 秒後に次の風景へ進みます',
         sound:'環境音をオンにする',mute:'環境音をオフにする',postcard:'ポストカードを保存',saved:'ポストカードを保存しました',failed:'保存できませんでした。もう一度お試しください',
         prev:'前の風景',next:'次の風景',tour:'周遊',stop:'周遊を終了',single:'一景',series:'全12景を巡る',
-        osakaMint:['大阪造幣局','桜の通り抜け','八重桜の天井','赤煉瓦の洋館','空からの桜並木'],
-        philosophy:['京都・哲学の道','疏水の桜並木','石橋と花筏','町家の軒先','疏水を一望'],
+        chidorigafuchi:['東京・千鳥ヶ淵','夜桜とお濠の舟','石垣と夜舟','千鳥ヶ淵緑道','お濠と夜景を一望'],
+        daigoji:['京都・醍醐寺','弁天堂と夜桜','朱塗りの太鼓橋','しだれ桜の庭','醍醐山を一望'],
         fushimi:['京都・伏見十石舟','濠川の舟旅','太鼓橋から','酒蔵と柳','空からの伏見'],
         funakawa:['富山・舟川','春の四重奏','チューリップの小径','舟川の桜堤','雪山と花畑を一望'],
         sumaura:['神戸・須磨浦','桜越しの海','海辺の展望台','桜の山道','上空からの須磨浦'],
@@ -153,13 +163,18 @@ const copy = {
         touch:'ドラッグで見回す · スティックで移動 · ダブルタップで表示', up:'上昇',down:'下降',stick:'移動'
     },
     en: {
+        original:'Photo',live:'Live 3D',split:'Live 3D and photo comparison, live 3D percentage',
+        atlas:'12 scenes',director:'Studio',weather:'Weather',timeOfDay:'Time of day',seasons:['Spring · Sakura','Autumn · Maple'],
+        skies:['Clear','Petal flurry','Kyoto Rain','Fireflies & Snow'],maples:'Maple flurry',weatherFailed:'Could not load weather. Try again.',
+        grades:['Natural','Kodak Portra','Fuji Velvia','Ukiyo-e Ink','Silver B&W'],stock:'Film stock',focal:'Focal length',
+        scope:'Cinema frame',fold:'Collapse',snap:'Save postcard',auto:'Auto',
         link:'Copy link',copied:'Link copied',copyFailed:'Copy the link from the address bar',
         recovering:'Waiting for graphics to recover…',paused:'Rendering paused. Try again or return to the story.',
         unavailable:'Could not load this scene. Check your connection and try again.',timeout:'Loading timed out. Check your connection and try again.',retry:'Retry',skip:'Continuing to the next scene in 3 seconds',
         sound:'Turn on ambient sound',mute:'Mute ambient sound',postcard:'Save postcard',saved:'Postcard saved',failed:'Could not save postcard. Try again.',
         prev:'Previous scene',next:'Next scene',tour:'Tour',stop:'Stop tour',single:'One scene',series:'All 12 scenes',
-        osakaMint:['Osaka Mint','Cherry walk','Double blossoms','Brick halls','Canopy from above'],
-        philosophy:["Philosopher’s Path",'Canal walk','Petal rafts','Machiya eaves','Above the canal'],
+        chidorigafuchi:['Chidorigafuchi, Tokyo','Night moat yozakura','Edo stone bastion','Greenway canopy','Moat night panorama'],
+        daigoji:['Daigo-ji, Kyoto','Benten-dō yozakura','Crimson bridge','Weeping cherry garden','Mount Daigo panorama'],
         fushimi:['Fushimi Jikkokubune','On the Hori','Arch bridge','Sake breweries','Fushimi from above'],
         funakawa:['Funakawa, Toyama','Spring quartet','Tulip trail','Cherry levee','Alpine panorama'],
         sumaura:['Sumaura, Kobe','Sea of blossom','Coastal lookout','Cherry trail','Suma Bay from above'],
@@ -208,10 +223,36 @@ const photo = new Image();
 photo.className='world-photo';
 photo.hidden = true;
 photo.draggable=false;
-stage.append(canvas,photo);
+const compare=document.createElement('div');
+compare.className='world-compare';
+compare.tabIndex=0;
+compare.setAttribute('role','slider');
+compare.setAttribute('aria-valuemin','0');
+compare.setAttribute('aria-valuemax','100');
+compare.innerHTML=`
+    <span class="compare-badge original" aria-hidden="true"></span>
+    <span class="compare-badge live" aria-hidden="true"></span>
+    <div class="compare-divider" aria-hidden="true">
+        <div class="compare-handle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+                <path d="M8 8l-4 4 4 4m8-8 4 4-4 4"/>
+            </svg>
+        </div>
+    </div>`;
+const originalBadge=compare.querySelector('.original');
+const liveBadge=compare.querySelector('.live');
+compare.prepend(photo);
+stage.append(canvas,compare);
 dialog.append(stage,portal,ui,waiting,failure,flash,toast);
 document.body.append(dialog);
 const icons = {
+    atlas:'M2 5l6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15M16 6v15',
+    director:'M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+    scope:'M2 6h20v12H2zM6 10V9h2m8 6h2v-1',
+    clear:'M3 17h18M6 21h12M7 14a5 5 0 0 1 10 0M12 3v2M4.2 6.2l1.6 1.6m12.4 0 1.6-1.6M2 13h2m16 0h2',
+    flurry:'M3 9h10a3 3 0 1 0-3-3M2 13h17a2.5 2.5 0 1 0-2.5-2.5M5 17h8a2.5 2.5 0 1 1-2.5 2.5',
+    rain:'M5 14a4 4 0 0 1 1-8 6.1 6.1 0 0 1 11.4 1.5A3.5 3.5 0 0 1 19 14M9 13l-2 5m7-5-3 8m7-5-1.6 4',
+    magic:'M9 4q0 8 7 9-7 1-7 9 0-8-7-9 7-1 7-9zM18 2v7m-3.5-3.5h7M19 16v5m-2.5-2.5h5',
     link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
     prev:'M15 5l-7 7 7 7',
     next:'M9 5l7 7-7 7',
@@ -232,12 +273,14 @@ const icon = id=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke
 let session, runtime, strings, frame, last, drag, gl, trigger;
 const find = selector=>ui.querySelector(selector);
 const soundscape=createSoundscape(syncSound);
+const skyIcons=['clear','flurry','rain','magic'];
 const keys = new Set();
 const stick = {x:0,y:0};
 const input = {
     keys, stick, moved, changed:syncMode, get reduced(){return reduced.matches;},
     dissolve() { holdFrame(); revealFrame(520); },
     get series(){ return session.series; },
+    get scope(){ return session.scope; },
     act(index) {
         const button=find('[data-view="'+index+'"]');
         if (button.hasAttribute('aria-current')) return;
@@ -252,6 +295,8 @@ function clear() {
     keys.clear();
     runtime?.control.resetSpeed();
     drag=null;
+    if (scrubId!=null && compare.hasPointerCapture(scrubId)) compare.releasePointerCapture(scrubId);
+    scrubId=null;
     stick.x=stick.y=0;
     const knob=find('.world-stick i');
     if (knob) knob.style.transform='';
@@ -263,15 +308,72 @@ function moved() {
     }
     find('[aria-current="true"]')?.removeAttribute('aria-current');
 }
+let split=50, glide, scrubId, compareBox;
+function measureCompare() {
+    const {left,width}=compare.getBoundingClientRect();
+    compareBox={left,width,live:liveBadge.getBoundingClientRect().right,
+        original:originalBadge.getBoundingClientRect().left};
+    drawSplit(split);
+}
+function drawSplit(value) {
+    split=Math.round(value*1000)/1000;
+    compare.style.setProperty('--compare-split',split+'%');
+    compare.setAttribute('aria-valuenow',Math.round(split));
+    // Fade by distance so even a fast sweep never puts text across the seam.
+    const x=compareBox.left+compareBox.width*split/100;
+    const opacity=gap=>Math.max(0,Math.min(1,(gap-12)/32));
+    liveBadge.style.opacity=opacity(x-compareBox.live);
+    originalBadge.style.opacity=opacity(compareBox.original-x);
+}
+function slideTo(value,duration) {
+    const to=Math.max(0,Math.min(100,value));
+    if (duration && !reduced.matches && to!==split) {
+        glide={from:split,to,start:performance.now(),duration};
+    } else {
+        glide=null;
+        drawSplit(to);
+    }
+}
+function scrub(event,duration) {
+    slideTo(100*(event.clientX-compareBox.left)/compareBox.width,duration);
+}
+compare.onpointerdown=e=>{
+    if (e.button!==0 || !e.isPrimary || scrubId!=null || session.closing) return;
+    e.preventDefault();
+    compare.focus({preventScroll:true});
+    scrubId=e.pointerId;
+    compare.setPointerCapture(scrubId);
+    scrub(e,180);
+};
+compare.onpointermove=e=>{
+    if (scrubId===e.pointerId) scrub(e);
+};
+compare.onlostpointercapture=e=>{
+    if (scrubId===e.pointerId) scrubId=null;
+};
 function setPhoto(active) {
     clear();
-    if (active) runtime.control.interrupt();
+    if (active) {
+        runtime.control.interrupt();
+        // A previous viewpoint can still be dissolving over the current frame.
+        if (cover.isConnected) releaseFrame();
+    }
+    glide=null;
+    canvas.inert=active;
     photo.hidden=!active;
     dialog.classList.toggle('comparing',active);
+    if (active) {
+        compare.setAttribute('aria-label',strings.split);
+        originalBadge.textContent=strings.original;
+        liveBadge.textContent=strings.live;
+        split=reduced.matches ? 50 : 62;
+        measureCompare();
+        slideTo(50,380);
+        compare.focus({preventScroll:true});
+    } else if (document.activeElement===compare) canvas.focus({preventScroll:true});
     find('[data-action="compare"] span').textContent = active ? strings.back : strings.photo;
-    label('compare',active ? strings.back : strings.photo,'C');
+    label('compare',active ? strings.back : strings.photo,'B');
     find('[data-action="compare"]').setAttribute('aria-pressed',String(active));
-    last=performance.now();
 }
 function label(action, text, key) {
     const button=find('[data-action="'+action+'"]');
@@ -285,13 +387,140 @@ function syncTime() {
     label('time',text,'T');
     // Older scene callbacks check this marker before translating generic labels.
     button.dataset.phase=button.title;
+    highlight('time',session.time);
 }
 function syncSound(active) {
     const button=find('[data-action="sound"]');
     const text=active ? strings.mute : strings.sound;
     button.innerHTML=icon(active ? 'audible' : 'sound')+'<span>'+text+'</span>';
     button.setAttribute('aria-pressed',String(active));
-    label('sound',text,'M');
+    label('sound',text,'N');
+}
+function highlight(group,index) {
+    for (const button of ui.querySelectorAll('[data-'+group+']'))
+        button.setAttribute('aria-pressed',String(Number(button.dataset[group])===index));
+}
+function syncWeather() {
+    const index=session.weather;
+    const text=strings.skies[index];
+    const button=find('[data-action="weather"]');
+    button.innerHTML=icon(skyIcons[index])+'<span>'+text+'</span><kbd>G</kbd>';
+    label('weather',strings.weather+' · '+text,'G');
+    highlight('weather',index);
+    soundscape.setWeather(index);
+}
+async function chooseWeather(index) {
+    if (!photo.hidden) setPhoto(false);
+    const world=runtime;
+    session.weather=index;
+    syncWeather();
+    if (!ui.hidden && ui.dataset.panel!=='atlas') notify(strings.skies[index]);
+    try {
+        await world.setWeather(index);
+    } catch {
+        if (runtime!==world || session.weather!==index) return;
+        session.weather=0;
+        world.setWeather(0);
+        syncWeather();
+        notify(strings.weatherFailed);
+    }
+}
+function chooseTime(index) {
+    if (!photo.hidden) setPhoto(false);
+    session.time=index;
+    syncTime();
+    syncLink();
+}
+function syncLens() {
+    const mm=Math.round(runtime.focalLength());
+    if (session.mm===mm) return;
+    session.mm=mm;
+    const slider=find('#world-focal');
+    // Preserve wide authored shots until the first manual adjustment.
+    // Label presets outside the physical slider travel as automatic.
+    slider.value=mm;
+    const value=(mm<24 || mm>120 ? strings.auto+' · ' : '')+mm+' mm';
+    slider.setAttribute('aria-valuetext',value);
+    find('.director-lens output').textContent=value;
+}
+function syncScope() {
+    stage.classList.toggle('cinemascope',session.scope);
+    find('[data-action="scope"]').setAttribute('aria-pressed',String(session.scope));
+}
+function showPanel(next='') {
+    const previous=ui.dataset.panel;
+    if (next) {
+        if (!photo.hidden) setPhoto(false);
+        ui.hidden=false;
+        clear();
+        if (next==='director') syncLens();
+    }
+    ui.dataset.panel=next;
+    for (const key of ['atlas','director']) {
+        find('#world-'+key).hidden=next!==key;
+        find('[data-action="'+key+'"]').setAttribute('aria-expanded',String(next===key));
+    }
+    const focus=next==='atlas' ? find('[data-world][aria-pressed="true"]')
+        : next==='director' ? find('[data-grade][aria-pressed="true"]')
+        : previous && find('[data-action="'+previous+'"]');
+    if (focus) focus.focus({preventScroll:true});
+}
+function mountPanels() {
+    ui.dataset.panel='';
+    session.mm=null;
+    ui.append(document.getElementById('world-panels').content.cloneNode(true));
+    for (const el of ui.querySelectorAll('[data-label]')) el.textContent=strings[el.dataset.label];
+    for (const el of ui.querySelectorAll('[data-group]')) el.setAttribute('aria-label',strings[el.dataset.group]);
+    for (const key of ['atlas','director']) {
+        const toggle=find('[data-action="'+key+'"]');
+        toggle.setAttribute('aria-controls','world-'+key);
+        toggle.setAttribute('aria-expanded','false');
+        const fold=find('#world-'+key+' [data-action="fold"]');
+        fold.innerHTML=icon('exit');
+        fold.title=strings.fold+' · Esc';
+        fold.setAttribute('aria-label',fold.title);
+    }
+    find('#world-director').setAttribute('aria-label',strings.director);
+    find('.atlas-seasons').innerHTML=strings.seasons.map((title,season)=>{
+        const entries=figures.slice(season*6,season*6+6).map(figure=>{
+            const name=figure.dataset.landscape;
+            const current=figure===figures[session.index];
+            return `<button data-world="${name}" aria-pressed="${current}">
+                <img src="${figure.querySelector('img').src}" alt=""><span>${strings[name][0]}</span>
+                <small>${places[name].badge.slice(0,2)}</small></button>`;
+        });
+        return '<div><h3>'+title+'</h3>'+entries.join('')+'</div>';
+    }).join('');
+    find('.atlas-moods').innerHTML=strings.times.map((time,i)=>
+        `<button data-time="${i}">${time}</button>`).join('');
+    find('.atlas-weather').innerHTML=strings.skies.map((text,i)=>
+        `<button data-weather="${i}">${icon(skyIcons[i])}${text}</button>`).join('');
+    find('.director-stocks').innerHTML=strings.grades.map((text,i)=>{
+        const stock=copy.en.grades[i];
+        const title=(i===1 || i===2) && stock!==text ? text+' · '+stock : text;
+        return `<button data-grade="${i}" title="${title}"><img src="${session.image.src}" alt="">${text}</button>`;
+    }).join('');
+    find('[data-action="scope"]').innerHTML=icon('scope')+'2.39:1';
+    label('scope',strings.scope+' 2.39:1');
+    find('[data-action="snap"]').innerHTML=icon('postcard')+strings.snap;
+    label('snap',strings.postcard,'K');
+    const focal=find('#world-focal');
+    function applyLens() {
+        if (!runtime) return;
+        runtime.setLens(focal.valueAsNumber);
+        syncLens();
+    }
+    focal.oninput=applyLens;
+    // A pointer press on the nearest stop can leave the thumb unchanged.
+    focal.onclick=()=>{
+        if (session.mm!==focal.valueAsNumber) applyLens();
+    };
+    focal.onkeydown=e=>{
+        if ((e.code==='Home' && session.mm<24) || (e.code==='End' && session.mm>120)) applyLens();
+    };
+    highlight('grade',session.grade);
+    syncWeather();
+    syncScope();
 }
 function destination() {
     const query=new URLSearchParams(location.search);
@@ -396,7 +625,7 @@ function go(index) {
     if (!runtime) return;
     if (!photo.hidden) setPhoto(false);
     clear();
-    runtime.control.goto(index);
+    runtime.goto(index);
     input.act(index);
     syncMode();
 }
@@ -405,8 +634,18 @@ function action(id) {
     if (id==='prev' || id==='next') return changeScene(id==='next' ? 1 : -1);
     if (id==='sound' && !document.hidden) return soundscape.toggle(figures[session.index].dataset.landscape);
     if (!runtime) return;
+    if (id==='atlas' || id==='director') {
+        // H preserves the current tool. Its shortcut should reveal it on the first press.
+        return showPanel(!ui.hidden && ui.dataset.panel===id ? '' : id);
+    }
+    if (id==='fold') return showPanel();
+    if (id==='weather') return chooseWeather((session.weather+1)%skyIcons.length);
+    if (id==='scope') {
+        session.scope=!session.scope;
+        return syncScope();
+    }
     if (id==='link') return copyLink();
-    if (id==='postcard') return postcard();
+    if (id==='postcard' || id==='snap') return postcard();
     if (id==='tour') {
         if (runtime.control.tour!==null) return runtime.control.interrupt();
         if (!photo.hidden) setPhoto(false);
@@ -421,9 +660,13 @@ function action(id) {
     if (runtime.control.motion==='entry') runtime.control.interrupt();
     if (id==='hide') {
         ui.hidden=!ui.hidden;
-        canvas.focus({preventScroll:true});
+        if (ui.hidden) toast.getAnimations().forEach(animation=>animation.cancel());
+        (photo.hidden ? canvas : compare).focus({preventScroll:true});
     }
-    if (id==='compare') setPhoto(photo.hidden);
+    if (id==='compare') {
+        if (ui.dataset.panel) showPanel();
+        setPhoto(photo.hidden);
+    }
     if (id==='full' && document.fullscreenEnabled) {
         // Modal dialogs belong to the top layer. Fullscreen its parent instead.
         const change=document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -434,18 +677,14 @@ function action(id) {
         runtime.control.toggle();
         syncMode();
     }
-    if (id==='time') {
-        if (!photo.hidden) setPhoto(false);
-        session.time=(session.time+1)%strings.times.length;
-        syncTime();
-        syncLink();
-    }
+    if (id==='time') chooseTime((session.time+1)%strings.times.length);
 }
 function mount(name) {
     const labels=strings[name];
     function button(id,text,shortcut='') {
         const title = text + (shortcut ? ' · '+shortcut : '');
-        return '<button data-action="'+id+'" title="'+title+'" aria-label="'+title+'">'+icon(id)+'<span>'+text+'</span></button>';
+        const key=id==='atlas' || id==='director' ? '<kbd>'+shortcut+'</kbd>' : '';
+        return '<button data-action="'+id+'" title="'+title+'" aria-label="'+title+'">'+icon(id)+'<span>'+text+'</span>'+key+'</button>';
     }
     dialog.setAttribute('aria-label',labels[0]);
     ui.innerHTML = `
@@ -459,8 +698,8 @@ function mount(name) {
                 ${button('series',strings.single)}
                 ${button('mode',strings.modes[0],'F')}
                 ${button('time',strings.times[session.time],'T')}
-                ${button('compare',strings.photo,'C')}
-                ${button('sound',strings.sound,'M')}
+                ${button('compare',strings.photo,'B')}
+                ${button('sound',strings.sound,'N')}
                 ${button('postcard',strings.postcard,'K')}
                 ${button('link',strings.link)}
                 ${button('hide',strings.hide,'H')}
@@ -469,8 +708,15 @@ function mount(name) {
             </div>
         </div>
         <div class="world-base">
-            <div class="world-bar world-views">${labels.slice(1).map((label,i)=>
-                '<button data-view="'+i+'"><small>0'+(i+1)+'</small>'+label+'</button>').join('')}</div>
+            <div class="world-rail">
+                <div class="world-bar world-views">${labels.slice(1).map((label,i)=>
+                    '<button data-view="'+i+'"><small>0'+(i+1)+'</small>'+label+'</button>').join('')}</div>
+                <div class="world-bar world-palette">
+                    ${button('atlas',strings.atlas,'M')}
+                    <button data-action="weather"></button>
+                    ${button('director',strings.director,'C')}
+                </div>
+            </div>
             <div class="world-guide"></div><div class="world-touch-guide">${strings.touch}</div>
         </div>
         <div class="world-stick" aria-label="${strings.stick}"><i></i></div>
@@ -486,12 +732,14 @@ function mount(name) {
         <div><button data-action="retry">${strings.retry}</button>
         <button data-action="next">${strings.next}</button><button data-action="exit">${strings.exit}</button></div></section>`;
     find('[data-action="series"]').hidden=true;
+    find('[data-action="compare"]').setAttribute('aria-pressed','false');
+    mountPanels();
     syncTime();
     syncSound(soundscape.enabled);
     const pad=find('.world-stick');
     let active;
     function pan(event) {
-        if (active!==event.pointerId) return;
+        if (!photo.hidden || active!==event.pointerId) return;
         const box=pad.getBoundingClientRect();
         const x=(event.clientX-box.left-box.width/2)/34;
         const y=(event.clientY-box.top-box.height/2)/34;
@@ -519,8 +767,15 @@ function mount(name) {
 function loop(now) {
     if (!runtime || document.hidden) return;
     try {
-        if (photo.hidden && runtime.ready()) {
+        // Keep the curtain responsive even while the GPU finishes a frame.
+        if (glide) {
+            const t=Math.min(1,Math.max(0,(now-glide.start)/glide.duration));
+            drawSplit(glide.to+(glide.from-glide.to)*(1-t)**3);
+            if (t===1) glide=null;
+        }
+        if (runtime.ready()) {
             runtime.render(Math.max(.001,(now-last)/1000),session.time);
+            if (ui.dataset.panel==='director') syncLens();
             last=now;
         }
     } catch {
@@ -540,7 +795,7 @@ function syncStory(open) {
     document.dispatchEvent(new CustomEvent('world-visibility',{detail:{open,panel}}));
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const engine=()=>loadModule('./engine.js?v=109');
+const engine=()=>loadModule('./engine.js?v=110');
 const prefetch=()=>engine().catch(()=>{});
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 const finished=animations=>Promise.allSettled(animations.map(a=>a.finished));
@@ -589,6 +844,7 @@ function travel(card, returning=false) {
 }
 function resize() {
     runtime?.resize();
+    if (!photo.hidden) measureCompare();
     const flight=session?.flight;
     if (!flight || flight.length<2 || flight[0].playState!=='running') return;
     const card=framing(session.image);
@@ -656,6 +912,11 @@ async function prepare(name,signal,report) {
     signal.throwIfAborted();
     if (gl.isContextLost()) throw new Error('Graphics unavailable');
     if (session.view) world.control.snap(session.view);
+    if (session.grade) world.setGrade(session.grade);
+    if (session.weather) {
+        await world.setWeather(session.weather,true);
+        signal.throwIfAborted();
+    }
     world.render(.016,session.time);
     report(98);
     await drain(signal);
@@ -701,13 +962,15 @@ function progressDisplay() {
     const bytes=waiting.querySelector('.world-bytes');
     let percent=0, received=0;
     return (next, loaded, total)=>{
-        if (loaded!=null && loaded>=received) {
+        // A small first chunk can round both byte counts to 0.0 MB.
+        if (total<50_000) loaded=null;
+        if (loaded!=null && total>0 && loaded>=received) {
             received=loaded;
             const mb=n=>(n/1e6).toFixed(1);
             const text=mb(loaded)+' / '+mb(total)+' MB';
             if (bytes.textContent!==text) bytes.textContent=text;
         }
-        if (next<=percent) return;
+        if (!Number.isFinite(next) || next<=percent) return;
         percent=next;
         const phase=percent<84 ? strings.loading : percent<94 ? strings.parsing : strings.rendering;
         if (label.textContent!==phase) {
@@ -760,6 +1023,7 @@ async function loadWorld(name,controller) {
 function unavailable(visit,signal,reason) {
     if (visit!==session || visit.closing || visit.controller.signal!==signal) return;
     if (visit.waitingForGraphics && !reason) return;
+    if (!photo.hidden) setPhoto(false);
     clearTimeout(visit.skipTimer);
     cancelAnimationFrame(frame);
     clear();
@@ -820,13 +1084,6 @@ function holdFrame() {
     // WebGL's default drawing buffer is discarded after presentation.
     runtime.redraw();
     ctx.drawImage(canvas,0,0,cover.width,cover.height);
-    if (!photo.hidden) {
-        const scale=Math.min(cover.width/photo.naturalWidth,cover.height/photo.naturalHeight);
-        const w=photo.naturalWidth*scale,h=photo.naturalHeight*scale;
-        ctx.fillStyle='#090808';
-        ctx.fillRect(0,0,cover.width,cover.height);
-        ctx.drawImage(photo,(cover.width-w)/2,(cover.height-h)/2,w,h);
-    }
     stage.append(cover);
 }
 function revealFrame(duration) {
@@ -841,11 +1098,11 @@ function select(figure) {
     const name=figure.dataset.landscape;
     const lang=document.documentElement.lang.split('-')[0];
     const base=copy[lang] || copy.zh;
-    strings={...base,times:places[name].times[lang] || places[name].times.zh};
+    strings={...base,skies:[...base.skies],times:places[name].times[lang] || places[name].times.zh};
     const image=session.image=figure.querySelector('img');
     session.index=figures.indexOf(figure);
+    if (session.index>=6 && base.maples) strings.skies[1]=base.maples;
     trigger=figure.querySelector('button');
-    photo.hidden=true;
     still.src=photo.src=image.currentSrc || image.src;
     still.style.setProperty('--ratio',image.naturalWidth/image.naturalHeight || 1);
     photo.alt=image.alt;
@@ -871,6 +1128,7 @@ async function changeScene(step) {
     const visit=session;
     if (!visit || visit.closing || gl.isContextLost() || (!runtime && !visit.switching)) return;
     clearTimeout(visit.skipTimer);
+    if (!photo.hidden) setPhoto(false);
     if (runtime) {
         cancelAnimationFrame(frame);
         try { holdFrame(); }
@@ -909,7 +1167,8 @@ async function changeScene(step) {
 }
 async function open(figure,{view=0,time=0,playing=false,direct=false}={}) {
     if (session || !gl) return;
-    const visit=session={controller:new AbortController(),series:false,view,time,playing,direct,failures:0};
+    const visit=session={controller:new AbortController(),series:false,view,time,playing,direct,failures:0,
+        weather:0,grade:0,scope:false};
     const name=select(figure);
     const card=direct ? null : framing(visit.image);
     syncStory(true);
@@ -961,6 +1220,7 @@ async function enter(visit,name,card) {
 }
 function finish(leaving=false) {
     if (!session) return;
+    if (!photo.hidden) setPhoto(false);
     clearTimeout(session.skipTimer);
     soundscape.stop();
     cancelAnimationFrame(frame);
@@ -973,9 +1233,9 @@ function finish(leaving=false) {
     if (!leaving) syncLink();
     dialog.close();
     dialog.className='world';
+    stage.classList.remove('cinemascope');
     portal.hidden=true;
     if (document.fullscreenElement===document.documentElement) document.exitFullscreen().catch(()=>{});
-    photo.hidden=true;
     document.documentElement.classList.remove('roaming');
     trigger?.focus({preventScroll:true});
     syncStory(false);
@@ -1010,7 +1270,7 @@ async function close() {
             await finished([portal.animate({opacity:[opacity,1]},{duration:225,easing:'ease-out',fill:'both'})]);
             if (session!==visit) return;
             dialog.classList.remove('rendering');
-            photo.hidden=true;
+            if (!photo.hidden) setPhoto(false);
             cancelAnimationFrame(frame);
             runtime=null;
             visit.controller.abort();
@@ -1027,14 +1287,36 @@ async function close() {
 ui.onclick = e=>{
     const button=e.target.closest('button');
     if (!button) return;
-    const {view,action:id}=button.dataset;
+    const {view,action:id,world,time,weather,grade}=button.dataset;
+    if (runtime && world) {
+        const step=figures.findIndex(f=>f.dataset.landscape===world)-session.index;
+        showPanel();
+        if (step) {
+            runtime.control.interrupt();
+            return changeScene(step);
+        }
+    }
+    if (runtime && time!==undefined) chooseTime(Number(time));
+    if (runtime && weather!==undefined) chooseWeather(Number(weather));
+    if (runtime && grade!==undefined) {
+        session.grade=Number(grade);
+        runtime.setGrade(session.grade);
+        highlight('grade',session.grade);
+    }
     if (view!==undefined) go(Number(view));
     if (id) action(id);
 };
-dialog.oncancel = e=>{e.preventDefault();close();};
+function escape() {
+    if (runtime && !ui.hidden && ui.dataset.panel) showPanel();
+    else if (!photo.hidden) setPhoto(false);
+    else close();
+}
+dialog.oncancel = e=>{e.preventDefault();escape();};
 dialog.onclose=()=>{if (!dialog.open) finish();};
 canvas.onpointerdown = e=>{
     if (!runtime || session.closing || e.button!==0 || drag) return;
+    if (ui.dataset.panel==='atlas') showPanel();
+    canvas.focus({preventScroll:true});
     runtime.control.interrupt();
     drag={x:e.clientX,y:e.clientY,id:e.pointerId};
     canvas.setPointerCapture(e.pointerId);
@@ -1047,15 +1329,16 @@ canvas.onpointermove = e=>{
 canvas.onlostpointercapture=()=>{drag=null;};
 canvas.onwheel=e=>{
     e.preventDefault();
-    if (!session?.closing) runtime?.control.zoom(e.deltaY*(e.deltaMode===1?16:1));
+    if (!session?.closing) runtime?.zoom(e.deltaY*(e.deltaMode===1?16:1));
 };
 dialog.ondblclick=e=>{if (!ui.inert && (ui.hidden || e.target===canvas)) action('hide');};
-photo.onclick=()=>{if (!ui.inert) setPhoto(false);};
-const hotkeys={KeyF:'mode',KeyC:'compare',KeyH:'hide',KeyT:'time',KeyV:'full',KeyP:'tour',
-    KeyM:'sound',KeyK:'postcard',BracketLeft:'prev',BracketRight:'next'};
+const hotkeys={KeyF:'mode',KeyB:'compare',KeyH:'hide',KeyT:'time',KeyV:'full',KeyP:'tour',
+    KeyN:'sound',KeyK:'postcard',KeyG:'weather',KeyC:'director',KeyM:'atlas',BracketLeft:'prev',BracketRight:'next'};
 dialog.onkeydown=e=>{
-    if (e.code==='Escape') { e.preventDefault(); close(); return; }
-    if (session?.closing || e.altKey || e.metaKey || (e.ctrlKey && ['KeyM','KeyK'].includes(e.code))) return;
+    if (e.code==='Escape') { e.preventDefault(); if (!e.repeat) escape(); return; }
+    if (session?.closing || e.altKey || e.metaKey || (e.ctrlKey && hotkeys[e.code])) return;
+    if (e.target.matches('input[type="range"]') && /^(Arrow|Home|End|Page)/.test(e.code)) return;
+    if (e.code==='Space' && e.target.matches('button:focus-visible')) return;
     if (dialog.classList.contains('unavailable')) {
         if (!e.repeat && e.code.startsWith('Bracket')) action(hotkeys[e.code]);
         return;
@@ -1063,6 +1346,14 @@ dialog.onkeydown=e=>{
     if (ui.inert && (!runtime || e.code.startsWith('Bracket'))) return;
     if (e.key==='Tab' || e.code==='Enter') return;
     e.preventDefault();
+    if (!photo.hidden) {
+        const step=e.shiftKey ? 1 : 5;
+        const value=glide?.to ?? split;
+        if (e.code==='ArrowLeft') return slideTo(value-step);
+        if (e.code==='ArrowRight') return slideTo(value+step);
+        if (e.code==='Home') return slideTo(0);
+        if (e.code==='End') return slideTo(100);
+    }
     if (e.repeat) return;
     if (hotkeys[e.code]) action(hotkeys[e.code]);
     else if (e.code==='KeyR') go(0);

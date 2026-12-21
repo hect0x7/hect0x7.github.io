@@ -1,11 +1,12 @@
 import * as T from 'three';
-import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js?v=109';
-import { noren } from './spring-houses.js?v=109';
-import { district, flowerBatch } from './spring-walks.js?v=109';
-import { floweringSpur } from './cherry-avenue.js?v=109';
-import { boats, willows, dressBoat, chochin } from './jikkokubune.js?v=109';
-import { jetty, petals, retainingWall } from './spring-water.js?v=109';
-import { loadBin, loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
+import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js?v=110';
+import { noren } from './spring-houses.js?v=110';
+import { district, flowerBatch } from './spring-walks.js?v=110';
+import { floweringSpur } from './cherry-avenue.js?v=110';
+import { boats, willows, dressBoat, chochin } from './jikkokubune.js?v=110';
+import { jetty, petals, retainingWall } from './spring-water.js?v=110';
+import { koiPond, toroNagashi } from './life.js?v=110';
+import { loadBin, loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
 
 const asset=file=>sceneAssetUrl('03_fushimi_boat',file);
 // Convert the master in metres to the shared tour's world units.
@@ -25,7 +26,12 @@ function canal(w,sterns) {
     const plane=new T.PlaneGeometry(10.35*S,780,4,32).rotateX(-Math.PI/2);
     const water=w.mirror(plane,0,0,Z+8*S,true,null,'hyotan');
     w.canalSurface=water;
+    // The imported canal has open water between the retaining walls.
+    // Give the shallow margins a dark bed below the fish, clear of the hulls.
+    w.mesh(new T.PlaneGeometry(21,780).rotateX(-Math.PI/2),
+        new T.MeshLambertMaterial({color:0x29473d}),false,true).position.set(0,-.74,Z+8*S);
     const mat=water.material;
+    mat.transparent=true;
     Object.assign(mat.uniforms,{sterns:{value:sterns},duskMix:w.duskMix,
         nightMix:w.nightMix,lampMix:w.lampMix});
     mat.fragmentShader=`
@@ -95,7 +101,9 @@ function canal(w,sterns) {
             float shadow=1.-smoothstep(1.58,2.7,side);
             color*=1.-.55*shadow*smoothstep(-14.,-10.,q.y)*(1.-smoothstep(0.,1.4,q.y));
             color*=1.02+.31*a+.18*b+.22*c+.12*wake;
-            gl_FragColor=vec4(mix(color,horizon,smoothstep(135.,240.,d)),1.);
+            float clarity=.46*smoothstep(2.8,5.7,abs(p.x))*smoothstep(.1,.57,eye)
+                *(1.-smoothstep(10.,29.,d));
+            gl_FragColor=vec4(mix(color,horizon,smoothstep(135.,240.,d)),1.-clarity);
         }`;
 }
 
@@ -811,6 +819,18 @@ export function build(w) {
     canal(w,sterns);
     surroundings(w);
     const traffic=boats(w,true);
+    // Keep both routes outside the sculls' full strokes. End each drift
+    // before the jetty on its own bank, with room for a floating frame.
+    const drift=toroNagashi(w,{y:0,scale:1.08,lanes:[
+        {speed:.16,count:11,points:[[6.67,24],[5.97,10],[6.51,-4],[6.08,-16],[6.79,-39],[6.18,-58]]},
+        {speed:.19,count:9,points:[[-6.12,36],[-6.6,21],[-5.92,6],[-6.64,-6],[-6.17,-22],[-6.75,-36]]}
+    ]});
+    const swim=koiPond(w,{y:0,scale:1.07,loops:[
+        {speed:.32,count:5,points:[[6.56,-16.4],[6.98,-14.1],[6.92,-10.2],
+            [6.19,-9.23],[5.81,-11.7],[6.02,-14.5]]},
+        {speed:.29,count:4,points:[[-6.48,9.6],[-6.97,7.91],[-7.02,4.68],
+            [-6.7,2.9],[-5.82,4.3],[-5.97,7.27]]}
+    ]});
     w.scatterScale.value=.39;
     w.sun.shadow.normalBias=.024;
     w.sun.shadow.bias=-.00012;
@@ -964,6 +984,8 @@ export function build(w) {
         },
         update(t,camera) {
             traffic(t,camera);
+            drift(t);
+            swim(t);
             const elapsed=t-epoch;
             // The bridge preset opens on the bow entering the span at low speed.
             // Leave the full stern and indigo curtain in view as the hull glides under.

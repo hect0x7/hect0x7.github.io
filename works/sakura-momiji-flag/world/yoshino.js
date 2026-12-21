@@ -1,7 +1,7 @@
-import { loadBin, loadGlb, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
-import { fern } from './groundcover.js?v=109';
-import { MeshData, roundedLimb, agedBark } from './flora.js?v=109';
-import { staticPatches } from './surfaces.js?v=109';
+import { loadBin, loadGlb, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
+import { fern } from './groundcover.js?v=110';
+import { MeshData, roundedLimb, agedBark } from './flora.js?v=110';
+import { staticPatches } from './surfaces.js?v=110';
 import * as T from 'three';
 
 const { sin, cos, exp, hypot, min, max, abs, PI, floor } = Math;

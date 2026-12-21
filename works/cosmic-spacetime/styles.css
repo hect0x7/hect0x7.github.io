@@ -1,4 +1,4 @@
-/* 《时空织物 · 一束光子的 138 亿年》 — 纯影院深空叙事 HUD（零工作台控件、零暴露滑块） */
+/* 《时空织物 · 一束光子的 138 亿年》 */
 :root {
   color-scheme: dark;
   --stage-bg: #04060c;
@@ -547,4 +547,141 @@ html.layout-static .hud-top-right .pref-list { right: 0; }
 html.reduced-motion .boot-reticle,
 html.reduced-motion .story-pill.is-active .story-dot {
   animation: none;
+}
+
+/* The lab sits under the existing sound / playback controls, clear of the optical axis. */
+.hud-top-right { z-index: 2; }
+body.is-dragging #stageCanvas { cursor: grabbing; }
+.lab[hidden], #massControl[hidden], .layout-static .lab { display: none; }
+.lab {
+  position: fixed;
+  top: calc(max(18px, env(safe-area-inset-top)) + 46px);
+  right: max(20px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  pointer-events: auto;
+  cursor: default;
+  background: rgba(6, 11, 20, .78);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  backdrop-filter: blur(14px);
+  font: 12px var(--sans);
+  letter-spacing: .04em;
+  color: var(--ink);
+}
+.lab button, #massControl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lab button {
+  flex: auto;
+  justify-content: center;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lab svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+}
+#btnMerger svg, .lab output { color: var(--gold); }
+.lab kbd {
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--glass-border);
+  font: 11px var(--mono);
+  color: var(--ink-soft);
+}
+.lab button:enabled:hover { color: white; border-color: var(--gold-line); }
+.lab button:disabled { cursor: progress; color: var(--gold); }
+.cinema-hud :is(button, input):focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+#massControl {
+  padding: 0 10px;
+  gap: 12px;
+  border-top: 1px solid var(--glass-border);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+#massDial {
+  flex: 1;
+  min-width: 52px;
+  width: 110px;
+  height: 34px;
+  margin: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  appearance: none;
+  background: linear-gradient(var(--gold-line), var(--gold-line)) center / 100% 2px no-repeat;
+  accent-color: var(--gold);
+}
+#massDial::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(230, 195, 122, .44);
+}
+.lab output { font: 12px var(--mono); }
+.narrative-cue:not(.is-hidden) { opacity: .95; }
+@media (pointer: coarse) {
+  .lab kbd { display: none; }
+  .lab button, #massDial { min-height: 40px; }
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .lab {
+    min-width: 0;
+    max-width: calc(100vw - 20px);
+    right: max(10px, env(safe-area-inset-right));
+    top: calc(max(10px, env(safe-area-inset-top)) + 118px);
+    font-size: 11px;
+    gap: 4px;
+    padding: 2px;
+  }
+  .lab button, #massControl { padding-inline: 6px; gap: 4px; }
+  .lab kbd { display: none; }
+  #massDial { width: 88px; }
+  .cinema-subtitles { bottom: max(12px, env(safe-area-inset-bottom)); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .lab { top: 54px; }
+  .lab button, #massDial { min-height: 30px; height: 30px; }
+  #massDial { width: 72px; }
+  .lab svg { width: 15px; }
+}
+@media (max-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .lab { top: 82px; }
+}
+@media (max-width: 365px) {
+  .lab svg { display: none; }
+  #massDial { width: 64px; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  body[data-act=blackhole] .lab {
+    flex-direction: row;
+    left: max(10px, env(safe-area-inset-left));
+    gap: 0;
+  }
+  body[data-act=blackhole] #massControl {
+    flex: 1;
+    border-top: none;
+    min-width: 0;
+    padding-inline: 4px 8px;
+  }
+  body[data-act=blackhole] #massDial { width: 0; min-width: 0; }
+}
+@media (max-width: 420px) {
+  body[data-act=blackhole] .lab svg { display: none; }
 }

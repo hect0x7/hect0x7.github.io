@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { blossomAtlas } from './blossoms.js?v=109';
+import { blossomAtlas } from './blossoms.js?v=110';
 
 const { sin, cos, PI, abs, min, max, floor } = Math;
 const { Vector3, Color, Matrix4 } = T;
@@ -879,7 +879,7 @@ export function forest(w) {
     texture.premultiplyAlpha = true;
     // Oblique sprays have already faded before a greater aspect is needed.
     texture.anisotropy = 2;
-    const url = new URL('../assets/trees/' + (w.spring ? 'sakura':'maple') + '.webp?v=109',import.meta.url);
+    const url = new URL('../assets/trees/' + (w.spring ? 'sakura':'maple') + '.webp?v=110',import.meta.url);
     w.load(w.readImage(url).then(image => {
         if (w.signal.aborted) return;
         texture.image = w.spring ? blossomAtlas(image) : image;

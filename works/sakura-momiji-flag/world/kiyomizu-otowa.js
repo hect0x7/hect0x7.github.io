@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { valleyLevel as floor } from './kiyomizu-paths.js?v=109';
+import { valleyLevel as floor } from './kiyomizu-paths.js?v=110';
+import { incenseSmoke } from './life.js?v=110';
 
 const { sin, cos, abs, PI }=Math;
 const waterX=-44.48, lipX=waterX-.14, dropHeight=3.69;
@@ -138,6 +139,7 @@ function spring(w,stone) {
     mist.setAttribute('position',new T.Float32BufferAttribute(points,3));
     mist.setAttribute('phase',new T.Float32BufferAttribute(phase,1));
     w.scene.add(new T.Points(mist,spray));
+    incenseSmoke(w,{sources:jets.map(z=>[waterX,level+.034,z]),mist:true});
 }
 
 function teaHouse(w,wood,dark,tile,stone,roof,lights) {

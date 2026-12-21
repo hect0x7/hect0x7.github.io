@@ -1,8 +1,49 @@
 // Act 2: 02 · 广义相对论 · 时空曲率 (Pure Deep-Space Astrophysics)
-// High-density GPU 3D Flamm's paraboloid spacetime metric manifold with razor-sharp gold & cyan geodesics,
-// fiery convective orange-gold star + prominent orbiting blue-white pulsar with twin relativistic polar jets,
-// crisp quadrupole GW spiral ripples, glowing golden deflected null-geodesic light-ray ribbons, and interactive mass anchors.
-// Zero fog, zero UnrealBloomPass, zero architectural motifs.
+// An illustrative metric embedding with a binary, retarded quadrupole and optical paths.
+// Spatial scale, strain amplitude and time are exaggerated independently for readability.
+
+const WAVE_COUNT = 256;
+const R_MAX = 20;
+const COALESCENCE = 2.4;
+const ease = (lo, hi, x) => {
+  const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
+  return t * t * (3 - 2 * t);
+};
+
+// Inspiral phase ~ (tc - t)^(5/8). Round off the singularity at the last orbit
+// so the terminal frequency is resolvable on the mesh and at ordinary frame rates.
+function chirpPhase(time) {
+  const left = Math.max(0, 1 - time / COALESCENCE);
+  return 15 * (Math.pow(1.038, 0.625) - Math.pow(left + 0.038, 0.625))
+    + 13.3 * Math.max(0, time - COALESCENCE);
+}
+
+// One radial lookup table per frame serves both the GPU sheet and CPU paths.
+// xy store the quadrupole coefficients on (cos(2θ), sin(2θ)), z the expanding
+// flash front, w the envelope. Evaluate phase at the emission time, t - r/c.
+function writeWaveProfile(data, phase, burstAge, mergerTime, startAngle) {
+  for (let i = 0; i < WAVE_COUNT; i++) {
+    const r = R_MAX * i / (WAVE_COUNT - 1);
+    const spread = ease(1.6, 4.6, r) / Math.sqrt(1 + 0.058 * r);
+    const lag = Math.max(0, r - 1.6) / 9.4;
+    const t = mergerTime - lag;
+    const past = t - COALESCENCE;
+    const env = ease(0, 0.32, t) * (0.38 + 0.62 * ease(0.5, COALESCENCE, t))
+      * Math.exp(-3.5 * Math.max(0, past));
+    const alignment = 2 * phase - (r - 3) * 1.22;
+    const surge = burstAge - lag;
+    const kick = burstAge < 3.6 ? Math.exp(-42 * surge * surge) * ease(0, 0.13, burstAge) : 0;
+    const swell = (0.24 + kick * 0.5) * spread;
+    const chirp = 2 * (startAngle + chirpPhase(t));
+    const amplitude = env * spread;
+    const k = 4 * i;
+    data[k] = swell * Math.cos(alignment) + amplitude * Math.cos(chirp);
+    data[k + 1] = swell * Math.sin(alignment) + amplitude * Math.sin(chirp);
+    data[k + 2] = spread * (0.55 * kick + Math.exp(-105 * past * past)
+      + 0.48 * Math.exp(-153 * (past - 0.25) ** 2) + 0.22 * Math.exp(-166 * (past - 0.48) ** 2));
+    data[k + 3] = amplitude;
+  }
+}
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -69,7 +110,7 @@ function createCircularStarfield(THREE, count, minR, maxR, seed, disposables) {
         float r = length(p);
         if (r > 1.0) discard;
         float core = exp(-r * r * 5.8);
-        float rim = smoothstep(1.0, 0.25, r) * 0.32;
+        float rim = (1.0 - smoothstep(0.25, 1.0, r)) * 0.32;
         float a = clamp(core + rim, 0.0, 1.0);
         gl_FragColor = vec4(vColor * (core * 1.4 + rim), a);
       }
@@ -138,19 +179,15 @@ function evaluateManifoldY(x, z, state) {
     y -= (an.strength * 2.35) / (dx * dx + dz * dz + 1.85);
   }
 
-  const theta = Math.atan2(z, x);
-  const gwEnv = Math.min(1, Math.max(0, (r - 2.8) / 3.6)) * Math.exp(-Math.max(0, r - 6.0) * 0.045);
-  const baseAmp = (0.14 + state.curvature * 0.16) * gwEnv;
-  const phase = 2.0 * theta - r * 1.38 + state.gwPhase;
-  y += Math.sin(phase) * baseAmp;
-
-  if (state.burstAge < 3.6) {
-    const front = 2.6 + state.burstAge * 7.6;
-    const ringEnv = Math.exp(-Math.pow((r - front) * 0.75, 2.0)) * Math.max(0, 1.0 - state.burstAge / 3.6);
-    y += Math.sin(2.0 * theta - (r - front) * 3.0) * ringEnv * 0.52;
-  }
-
-  return y;
+  const index = Math.min(r / R_MAX, 1) * (WAVE_COUNT - 1);
+  const lo = Math.min(WAVE_COUNT - 2, Math.floor(index));
+  const w = state.waves;
+  const k = lo * 4;
+  const c = (x * x - z * z) / (rClamped * rClamped);
+  const s = 2 * x * z / (rClamped * rClamped);
+  const prev = w[k] * c + w[k + 1] * s + 0.52 * w[k + 2];
+  const next = w[k + 4] * c + w[k + 5] * s + 0.52 * w[k + 6];
+  return y + prev + (next - prev) * (index - lo);
 }
 
 export function createWorld(THREE, shared) {
@@ -190,51 +227,47 @@ export function createWorld(THREE, shared) {
   scene.add(topCoolRim);
 
   // --- 1. Crisp Circular Deep-Space Starfield (zero square specks!) ---
-  scene.add(createCircularStarfield(THREE, 1850, 46, 230, 202602, disposables));
+  scene.add(createCircularStarfield(THREE, 5900, 46, 315, 202602, disposables));
 
   // --- 2. 3D Flamm's Paraboloid Spacetime Metric Manifold (Razor-sharp Sapphire Grid, ZERO milky throat wash!) ---
   const R_MIN = 1.4;
-  const R_MAX = 20.0;
+  const waves = new Float32Array(4 * WAVE_COUNT);
+  const waveMap = new THREE.DataTexture(waves, WAVE_COUNT, 1, THREE.RGBAFormat, THREE.FloatType);
+  disposables.push(waveMap);
 
   const manifoldUniforms = {
-    uTime: { value: 0 },
-    uGwPhase: { value: 0 },
+    uWaveMap: { value: waveMap },
     uCurvature: { value: 0.52 },
     uDepth: { value: 8.6 },
     uPulsarPos: { value: new THREE.Vector2(3.4, 1.2) },
-    uBurstAge: { value: 99.0 },
+    uPrimaryPos: { value: new THREE.Vector2() },
+    uFlash: { value: 0 },
     uAnchor0: { value: new THREE.Vector3(0, 0, 0) },
     uAnchor1: { value: new THREE.Vector3(0, 0, 0) },
     uAnchor2: { value: new THREE.Vector3(0, 0, 0) },
   };
 
-  const manifoldGeo = trackGeo(createPolarManifoldGeometry(THREE, R_MIN, R_MAX, 96, 128));
+  const manifoldGeo = trackGeo(createPolarManifoldGeometry(THREE, R_MIN, R_MAX, 176, 224));
   const manifoldMat = trackMat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     uniforms: manifoldUniforms,
     vertexShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uGwPhase;
+      uniform sampler2D uWaveMap;
       uniform float uCurvature;
       uniform float uDepth;
       uniform vec2 uPulsarPos;
-      uniform float uBurstAge;
       uniform vec3 uAnchor0;
       uniform vec3 uAnchor1;
       uniform vec3 uAnchor2;
 
-      varying float vR;
-      varying float vTheta;
-      varying float vGwCrest;
-      varying float vBurstCrest;
+      varying vec2 vPolar;
+      varying vec3 vWave;
       varying vec3 vWorldPos;
-      varying vec3 vViewDir;
 
-      float evalHeight(float x, float z, out float gwVal, out float burstVal) {
+      float evalHeight(float x, float z) {
         float r = max(1.38, length(vec2(x, z)));
-        float theta = atan(z, x);
         float y = -uDepth * pow(2.95 / r, 0.94) + uDepth * 0.145;
 
         vec2 dp = vec2(x, z) - uPulsarPos;
@@ -253,137 +286,99 @@ export function createWorld(THREE, shared) {
           y -= (uAnchor2.z * 2.35) / (dot(da, da) + 1.85);
         }
 
-        float gwEnv = smoothstep(2.6, 6.2, r) * exp(-max(0.0, r - 6.0) * 0.045);
-        float phase = 2.0 * theta - r * 1.38 + uGwPhase;
-        gwVal = sin(phase) * gwEnv;
-        y += gwVal * (0.14 + uCurvature * 0.16);
-
-        burstVal = 0.0;
-        if (uBurstAge < 3.6) {
-          float front = 2.6 + uBurstAge * 7.6;
-          float ringEnv = exp(-pow((r - front) * 0.75, 2.0)) * max(0.0, 1.0 - uBurstAge / 3.6);
-          burstVal = pow(0.5 + 0.5 * sin(2.0 * theta - (r - front) * 3.0), 2.2) * ringEnv;
-          y += sin(2.0 * theta - (r - front) * 3.0) * ringEnv * 0.52;
-        }
-        return y;
+        // Explicit interpolation keeps FloatType filtering independent of extensions.
+        float idx = r * ${(WAVE_COUNT - 1) / R_MAX};
+        int lo = min(${WAVE_COUNT - 2}, int(idx));
+        vec4 w = mix(texelFetch(uWaveMap, ivec2(lo, 0), 0),
+                     texelFetch(uWaveMap, ivec2(lo + 1, 0), 0), idx - float(lo));
+        float strain = dot(w.xy, vec2(x*x - z*z, 2.0*x*z)) / (r*r);
+        vWave = vec3(strain, w.zw);
+        return y + strain + w.z * 0.52;
       }
 
       void main() {
-        float r = uv.x;
-        float theta = uv.y;
-        float gwVal = 0.0;
-        float burstVal = 0.0;
-        float y = evalHeight(position.x, position.z, gwVal, burstVal);
-
-        vec3 displaced = vec3(position.x, y, position.z);
-        vec4 wp = modelMatrix * vec4(displaced, 1.0);
-        vR = r;
-        vTheta = theta;
-        vGwCrest = gwVal;
-        vBurstCrest = burstVal;
+        float y = evalHeight(position.x, position.z);
+        vec4 wp = modelMatrix * vec4(position.x, y, position.z, 1.0);
+        vPolar = uv;
         vWorldPos = wp.xyz;
-        vViewDir = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uGwPhase;
-      uniform float uCurvature;
       uniform vec2 uPulsarPos;
+      uniform vec2 uPrimaryPos;
+      uniform float uFlash;
       uniform vec3 uAnchor0;
       uniform vec3 uAnchor1;
       uniform vec3 uAnchor2;
-
-      varying float vR;
-      varying float vTheta;
-      varying float vGwCrest;
-      varying float vBurstCrest;
+      varying vec2 vPolar;
+      varying vec3 vWave;
       varying vec3 vWorldPos;
-      varying vec3 vViewDir;
 
-      float gridLine(float coord, float widthPx) {
-        float w = max(fwidth(coord), 1e-4);
-        float d = abs(fract(coord - 0.5) - 0.5) / (w * widthPx);
-        return 1.0 - clamp(d, 0.0, 1.0);
+      // Measure spacing on the continuous coordinate before folding the grid.
+      // Fade each octave before its lines become closer than two screen pixels.
+      float grid(float coord, float width) {
+        float footprint = max(length(vec2(dFdx(coord), dFdy(coord))), 1e-5);
+        float d = abs(fract(coord + 0.5) - 0.5) / footprint;
+        float core = 1.0 - smoothstep(0.0, width + 0.65, d);
+        float halo = 0.15 * exp(-0.19 * d * d);
+        return (core + halo) * (1.0 - smoothstep(0.16, 0.44, footprint));
       }
 
       void main() {
-        vec3 dpdx = dFdx(vWorldPos);
-        vec3 dpdy = dFdy(vWorldPos);
-        vec3 n = normalize(cross(dpdx, dpdy));
-        vec3 v = normalize(vViewDir);
-        // Restrained Fresnel so steep throat lips stay deep translucent sapphire (ZERO milky white veil!)
-        float fresnel = pow(1.0 - abs(dot(n, v)), 3.0);
+        float r = vPolar.x;
+        vec3 n = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+        vec3 view = normalize(cameraPosition - vWorldPos);
+        float grazing = 1.0 - clamp(abs(dot(n, view)), 0.0, 1.0);
+        float depth = smoothstep(-14.0, -0.6, vWorldPos.y);
+        float farSide = smoothstep(28.0, 55.0, distance(cameraPosition, vWorldPos));
+        float grade = (0.25 + 0.75 * depth) * (1.0 - farSide * 0.32);
 
-        vec3 glassBase = vec3(0.0025, 0.008, 0.034);
-        vec3 glassRim  = vec3(0.018, 0.072, 0.245);
-        vec3 col = mix(glassBase, glassRim, fresnel * 0.58);
+        float radial = vPolar.y * (36.0 / 6.28318530718);
+        float contour = log(r) * 5.5;
+        float ring = grid(contour, 0.88);
+        float spoke = grid(radial, 0.73);
+        float fine = grid(contour * 4.0, 0.35) + grid(radial * 4.0, 0.32);
+        float wire = max(ring, spoke);
+        float crosshair = ring * spoke;
+        float contourGold = grid(contour * 0.333333, 0.62);
 
-        // Logarithmic iso-potential coordinate rings
-        float logR = log(max(vR, 1.0)) * 5.8;
-        float ringMask = gridLine(logR, 1.30);
+        // The near side reflects amber from the photosphere, the distant
+        // portion catches cool scattered light from the orbiting companion.
+        float warm = exp(-0.35 * max(0.0, length(vWorldPos.xz - uPrimaryPos) - 2.0));
+        float cold = exp(-0.64 * length(vWorldPos.xz - uPulsarPos));
+        vec3 ice = vec3(0.075, 0.45, 0.94);
+        vec3 amber = vec3(1.0, 0.38, 0.068);
+        vec3 wireTint = mix(ice, amber, 0.74 * warm);
+        vec3 col = vec3(0.0015, 0.005, 0.018) + vec3(0.011, 0.038, 0.072) * grazing * grazing;
+        col += grade * (vec3(0.008, 0.18, 0.43) * fine * 0.16 + wireTint * wire * 0.57);
+        col += grade * (vec3(0.28, 0.76, 0.93) * crosshair + amber * contourGold * 0.60);
+        col += grade * (amber * warm * 0.11 + ice * cold * 0.55);
 
-        // 32 crisp cyan-blue radial geodesics plunging straight down the funnel
-        float radialCoord = (vTheta / 6.2831853) * 32.0;
-        float aAngle = fract(radialCoord);
-        float fwA = min(fwidth(radialCoord), fwidth(fract(radialCoord + 0.5)));
-        float dRad = min(aAngle, 1.0 - aAngle);
-        float radialMask = 1.0 - clamp(dRad / max(fwA * 1.25, 0.0015), 0.0, 1.0);
+        // A narrow caustic on the leading edge, softer emission at the crest.
+        // Both are sampled from the same retarded profile that displaces the mesh.
+        float crest = max(0.0, vWave.x) / (0.21 + vWave.z);
+        float ridge = pow(clamp(crest, 0.0, 1.0), 4.0);
+        float surge = clamp(vWave.y, 0.0, 1.0);
+        float peak = pow(min(1.0, surge * 1.23), 14.0);
+        vec3 waveTint = mix(vec3(0.012, 0.34, 0.62), vec3(0.20, 0.85, 1.0), vWave.z);
+        col += waveTint * (ridge * (0.31 + 0.76 * wire) + 0.56 * vWave.z * crest);
+        col += vec3(0.078, 0.48, 0.91) * surge * (0.56 + wire) + vec3(1.1, 1.7, 2.1) * peak;
+        col += mix(ice, vec3(1.0, 0.72, 0.32), wire) * uFlash * warm * 1.24;
 
-        vec3 colGoldRing = vec3(0.95, 0.62, 0.20); // champagne-gold iso-rings
-        vec3 colCyanRad  = vec3(0.10, 0.42, 0.98); // electric sapphire-cyan radials
-        vec3 colGwCrest  = vec3(0.18, 0.60, 1.25); // narrow luminous cyan quadrupole spiral arms
-
-        float isGoldRing = step(0.5, fract(floor(logR + 0.5) * 0.5));
-        vec3 ringCol = mix(colCyanRad * 0.95, colGoldRing * 1.22, isGoldRing);
-        // Gentle throat-zone radial grid dimming so curved golden starlight hairlines remain effortlessly traceable!
-        float throatCalm = mix(0.58, 1.0, smoothstep(2.2, 5.8, vR));
-
-        col += ringCol * ringMask * (0.95 + 0.20 * fresnel);
-        col += colCyanRad * radialMask * 0.76 * throatCalm;
-
-        // Distinct luminous cyan-blue quadrupole spiral GW ripple bands gliding across the sapphire metric surface!
-        float spiralBand = pow(max(vGwCrest, 0.0), 1.95) * (0.62 + 0.35 * uCurvature);
-        float spiralEdge = pow(max(vGwCrest, 0.0), 4.5) * 0.55;
-        col += vec3(0.14, 0.52, 1.15) * spiralBand * 0.72;
-        col += vec3(0.45, 0.82, 1.45) * spiralEdge * (0.45 + 0.65 * max(ringMask, radialMask));
-
-        // Crisp sapphire-cyan triggered GW Burst wavefront (luminous translucent ripple ring without bleaching!)
-        if (vBurstCrest > 0.002) {
-          float bWave = pow(vBurstCrest, 1.35);
-          col += vec3(0.16, 0.66, 1.42) * bWave * (0.68 + 0.75 * max(ringMask, radialMask));
-        }
-
-        // Subtle warm golden reflection on throat rings from primary convective star
-        float throatGlow = exp(-max(0.0, vR - 1.4) * 0.42);
-        col += vec3(0.65, 0.28, 0.04) * throatGlow * (0.14 + 0.55 * ringMask);
-
-        // Local cyan glow around orbiting pulsar footprint
-        float dPulsar = length(vWorldPos.xz - uPulsarPos);
-        col += vec3(0.22, 0.65, 1.25) * exp(-dPulsar * 0.95) * 0.55;
-
-        // Crisp concentric rings around any user-dropped Gravity-Well Anchors
         for (int i = 0; i < 3; i++) {
           vec3 anc = (i == 0) ? uAnchor0 : (i == 1 ? uAnchor1 : uAnchor2);
           if (anc.z > 0.01) {
             float da = length(vWorldPos.xz - anc.xy);
-            float aRing = exp(-pow((da - 1.35) * 4.5, 2.0)) + exp(-da * 1.8) * 0.45;
-            col += vec3(0.95, 0.65, 0.22) * aRing * anc.z;
+            float delta = (da - 1.35) * 4.5;
+            col += amber * (exp(-delta * delta) + exp(-da * 1.8) * 0.45) * anc.z;
           }
         }
 
-        float outerRim = smoothstep(19.68, 19.96, vR);
-        col += colCyanRad * outerRim * 0.95;
-        float throatFade = smoothstep(1.39, 1.68, vR);
-        float outerFade = smoothstep(20.02, 19.86, vR);
-
-        // Clean transparent metric glass alpha — grid & spiral crests shine crisply without milky alpha buildup!
-        float baseAlpha = 0.18 + fresnel * 0.20 + max(ringMask, radialMask) * 0.74 + spiralBand * 0.34 + vBurstCrest * 0.30;
-        float alpha = clamp(baseAlpha, 0.0, 0.92) * throatFade * outerFade;
-        if (alpha < 0.005) discard;
-
-        gl_FragColor = vec4(col, alpha);
+        float edge = (1.0 - smoothstep(16.8, 20.0, r)) * smoothstep(1.40, 1.76, r);
+        float opacity = 0.28 + grazing * 0.12 + wire * 0.37 + fine * 0.09 + ridge * 0.35
+                      + 0.75 * surge + vWave.z * 0.33 + uFlash * warm;
+        gl_FragColor = vec4(col, min(0.94, opacity) * edge);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -410,7 +405,8 @@ export function createWorld(THREE, shared) {
   const starUniforms = {
     uTime: { value: 0 },
     uPhotoMap: { value: photosphereTex },
-    uCurvature: { value: 0.52 },
+    uIonization: { value: 0 },
+    uFlash: { value: 0 },
   };
   const starMat = trackMat(new THREE.ShaderMaterial({
     uniforms: starUniforms,
@@ -431,7 +427,8 @@ export function createWorld(THREE, shared) {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform sampler2D uPhotoMap;
-      uniform float uCurvature;
+      uniform float uIonization;
+      uniform float uFlash;
       varying vec2 vUv;
       varying vec3 vNormal;
       varying vec3 vViewDir;
@@ -469,12 +466,12 @@ export function createWorld(THREE, shared) {
         float cell3 = noise3(sp * 5.2 - cell2 * 1.1);
         // Dark intergranular sunspot lanes + hot bright convective cells
         float gran = clamp(cell1 * 0.35 + cell2 * 0.40 + cell3 * 0.25 + (tex.r - 0.5) * 0.28, 0.0, 1.0);
-        float sharpGran = smoothstep(0.24, 0.84, gran);
+        float sharpGran = smoothstep(0.38, 0.89, gran);
 
         // Deep fiery solar palette (#c95408 dark lanes -> #f69212 molten orange -> #fff3b5 hot granule peaks)
-        vec3 cDarkLane = vec3(0.22, 0.028, 0.002);
-        vec3 cAmber    = vec3(0.95, 0.260, 0.014);
-        vec3 cGold     = vec3(1.55, 0.720, 0.085);
+        vec3 cDarkLane = vec3(0.32, 0.018, 0.001);
+        vec3 cAmber    = vec3(1.25, 0.175, 0.014);
+        vec3 cGold     = vec3(1.98, 0.695, 0.075);
         vec3 cHotPeak  = vec3(2.20, 1.650, 0.620);
 
         float limb = pow(ndv, 0.72);
@@ -483,8 +480,10 @@ export function createWorld(THREE, shared) {
         col = mix(col, cHotPeak, smoothstep(0.76, 0.96, sharpGran * 0.85 + limb * 0.22));
 
         // Chromospheric fiery orange rim highlight
-        float rim = pow(1.0 - ndv, 3.2);
-        col += vec3(1.25, 0.42, 0.04) * rim * 0.75;
+        float rim = pow(1.0 - ndv, 2.4);
+        col += vec3(2.0, 0.65, 0.06) * rim;
+        col = mix(col, vec3(0.34, 0.72, 1.0) * (0.8 + sharpGran * 1.7 + limb), uIonization);
+        col += uFlash * vec3(6.8, 8.4, 9.8);
 
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -497,31 +496,47 @@ export function createWorld(THREE, shared) {
   primaryStar.name = 'PrimaryConvectiveStar';
   binaryGroup.add(primaryStar);
 
+  // View-aligned, depth-tested emission outside the photosphere. The flash
+  // and stellar wind share the same billboard, no post-processing required.
   const starCoronaMat = trackMat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: {},
+    uniforms: starUniforms,
     vertexShader: /* glsl */ `
-      varying vec2 vUv;
+      varying vec2 vP;
       void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        float scale = length(modelMatrix[0].xyz);
+        vec4 mv = modelViewMatrix[3];
+        vP = position.xy / 2.05;
+        mv.xy += scale * position.xy;
+        gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uIonization;
+      uniform float uFlash;
+      uniform sampler2D uPhotoMap;
+      varying vec2 vP;
       void main() {
-        float r = length((vUv - 0.5) * 2.0);
-        float halo = exp(-pow(max(r - 0.44, 0.0) * 4.8, 1.4)) * smoothstep(1.0, 0.70, r);
-        vec3 col = mix(vec3(0.95, 0.32, 0.03), vec3(1.0, 0.78, 0.32), smoothstep(0.75, 0.44, r));
-        float a = halo * 0.52;
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(col * a, a);
+        float r = length(vP);
+        float h = max(0.0, r - 1.0);
+        float a = atan(vP.y, vP.x) / 6.2831853;
+        float wind = texture2D(uPhotoMap, vec2(a + 0.03 * sin(4.0 * h + uTime), 0.55 + 0.28 * sin(h - uTime))).g;
+        float streamers = pow(0.50 + 0.50 * sin(125.6637 * a + 2.0 * h + 4.0 * wind), 5.0);
+        float halo = exp(-h * 1.72) * 0.32 + exp(-h * 12.0) * (0.28 + 0.62 * wind);
+        halo += exp(-h * 3.2) * (0.26 * streamers + wind * wind * 0.51);
+        vec3 hot = mix(vec3(1.0, 0.27, 0.025), vec3(1.0, 0.78, 0.22), exp(-14.0 * h));
+        vec3 col = mix(hot, vec3(0.22, 0.69, 1.0), uIonization) * halo;
+        float flare = exp(-0.58 * h) + exp(-abs(vP.y) * 16.0 - abs(vP.x) * 0.18);
+        col += vec3(0.59, 0.83, 1.0) * uFlash * flare * 1.1;
+        gl_FragColor = vec4(col, 1.0 - smoothstep(3.2, 5.2, r));
       }
     `,
   }));
-  const starCorona = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(6.4, 6.4)), starCoronaMat);
+  const starCorona = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(21.5, 21.5)), starCoronaMat);
+  starCorona.renderOrder = 5;
   primaryStar.add(starCorona);
 
   // 3b. Prominent Orbiting Blue-White Neutron Star / Pulsar with Crisp Twin Relativistic Polar Jets!
@@ -544,9 +559,9 @@ export function createWorld(THREE, shared) {
       varying vec3 vViewDir;
       void main() {
         float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
-        vec3 cRim  = vec3(0.18, 0.62, 1.65); // vivid cyan-sapphire limb
-        vec3 cCore = vec3(1.65, 2.15, 2.50); // incandescent blue-white core
-        vec3 col = mix(cRim, cCore, pow(ndv, 1.25));
+        vec3 cRim  = vec3(0.01, 0.15, 0.62);
+        vec3 cCore = vec3(1.65, 2.15, 2.50);
+        vec3 col = mix(cRim, cCore, pow(ndv, 3.2));
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -556,63 +571,84 @@ export function createWorld(THREE, shared) {
   const pulsarCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.56, 28, 20)), pulsarCoreMat);
   pulsarGroup.add(pulsarCore);
 
-  // Crisp sapphire-white optical flare halo around pulsar core (astro_02_curvature.png!)
-  const pulsarFlare = new THREE.Sprite(trackMat(new THREE.SpriteMaterial({
-    map: sparkTex || null,
-    color: 0x7cd2ff,
-    transparent: true,
-    opacity: 0.95,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  })));
-  pulsarFlare.scale.set(2.8, 2.8, 1);
+  // The pulsar radiates through a cold magnetosphere, brightest at its limb.
+  const pulsarFlare = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(8, 8)),
+    trackMat(new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: { uTime: starUniforms.uTime },
+      vertexShader: /* glsl */ `
+        varying vec2 vP;
+        void main() {
+          vec4 mv = modelViewMatrix[3];
+          vP = position.xy;
+          mv.xy += vP * length(modelMatrix[0].xyz);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        varying vec2 vP;
+        void main() {
+          float r = length(vP);
+          float h = max(0.0, r - 0.56);
+          float pulse = 0.83 + 0.17 * sin(uTime * 9.0);
+          float wind = 0.68 * exp(-h * 2.0) + 0.79 * exp(-h * 9.8);
+          float streak = exp(-abs(vP.y) * 33.0 - abs(vP.x) * 0.8);
+          vec3 color = vec3(0.12, 0.51, 1.0) * wind + vec3(0.46, 0.89, 1.0) * streak;
+          gl_FragColor = vec4(color, pulse * (1.0 - smoothstep(1.8, 4.0, r)));
+        }
+      `,
+    }))
+  );
+  pulsarFlare.renderOrder = 5;
   pulsarGroup.add(pulsarFlare);
 
-  // Bold, razor-crisp collimated twin relativistic polar jet cones!
   const jetMat = trackMat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 } },
+    forceSinglePass: true,
+    uniforms: { uTime: starUniforms.uTime },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
+      varying float vAxial;
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vAxial = abs(dot(normalize(normalMatrix * normal), normalize(mv.xyz)));
+        gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
       varying vec2 vUv;
+      varying float vAxial;
       void main() {
         float dist = vUv.y;
-        float pulse = 0.82 + 0.18 * sin(dist * 22.0 - uTime * 11.0);
-        vec3 col = mix(vec3(0.28, 0.68, 1.25), vec3(0.95, 0.99, 1.0), smoothstep(0.52, 0.0, dist));
-        float a = pow(1.0 - dist, 1.25) * 0.95 * pulse;
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(col * a * 1.55, a);
+        float core = pow(clamp(vAxial * 1.12, 0.0, 1.0), 22.0);
+        float phase = dist * 31.0 - uTime * 10.0;
+        float filaments = pow(0.5 + 0.5 * cos(18.8496 * vUv.x + phase), 3.0);
+        float pulse = 0.82 + 0.18 * sin(phase);
+        vec3 col = vec3(0.11, 0.49, 1.0) * (0.27 + 0.54 * filaments) + vec3(0.75, 0.89, 1.0) * core;
+        float a = pow(max(0.0, 1.0 - dist), 1.75) * pulse;
+        gl_FragColor = vec4(col, a * vAxial);
       }
     `,
   }));
 
   const jetAxis = new THREE.Group();
   jetAxis.rotation.set(0.18, 0.12, -0.52); // dramatic diagonal lighthouse tilt matching astro_02_curvature.png
-  const jetConeGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.045, 5.4, 16, 1, true));
-  jetConeGeo.translate(0, 2.7, 0);
+  const jetConeGeo = trackGeo(new THREE.CylinderGeometry(0.84, 0.12, 6.8, 32, 1, true));
+  jetConeGeo.translate(0, 3.4, 0);
   const jetTop = new THREE.Mesh(jetConeGeo, jetMat);
   const jetBot = new THREE.Mesh(jetConeGeo, jetMat);
   jetBot.rotation.x = Math.PI;
   jetAxis.add(jetTop, jetBot);
   pulsarGroup.add(jetAxis);
-
-  const orbitRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(3.75, 0.022, 6, 80)),
-    trackMat(new THREE.MeshBasicMaterial({ color: 0x74c2ff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }))
-  );
-  orbitRing.rotation.x = Math.PI * 0.5;
-  orbitRing.position.y = -2.3;
-  scene.add(orbitRing);
 
   const throatPos = new THREE.Vector3(0, -10.5, 0);
   const throatHitTarget = new THREE.Mesh(
@@ -623,47 +659,110 @@ export function createWorld(THREE, shared) {
   throatHitTarget.name = 'CollapsingHorizonThroat';
   scene.add(throatHitTarget);
 
-  // --- 4. Ultra-Delicate Optical Starlight Hairlines (6 Razor-Sharp RK4 Deflected Geodesics, ZERO thick tubes!) ---
+  // Project ribbons in screen pixels so both the core and its falloff survive
+  // perspective, even at grazing angles. Native GL lines lose subpixel coverage.
   const raySpecs = [
-    { z0: -7.8, speed: 0.21, phase: 0.05 },
-    { z0: -4.6, speed: 0.25, phase: 0.24 },
-    { z0: -2.4, speed: 0.29, phase: 0.48 },
-    { z0: 2.5, speed: 0.28, phase: 0.67 },
-    { z0: 4.9, speed: 0.24, phase: 0.82 },
-    { z0: 8.1, speed: 0.20, phase: 0.14 },
+    { z0: -10.3, speed: 0.21, phase: 0.05 },
+    { z0: -6.5, speed: 0.25, phase: 0.24 },
+    { z0: -3.7, speed: 0.29, phase: 0.48 },
+    { z0: 3.8, speed: 0.28, phase: 0.67 },
+    { z0: 6.7, speed: 0.24, phase: 0.82 },
+    { z0: 10.1, speed: 0.20, phase: 0.14 },
   ];
-  const raySteps = 120;
+  const raySteps = 224;
   const lightRays = [];
-
-  const hairlineMat = trackMat(new THREE.ShaderMaterial({
+  const viewport = new THREE.Vector2();
+  const ribbonMat = trackMat(new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
     blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: {
+      uTime: { value: 0 },
+      uViewport: { value: viewport },
+      uIonization: starUniforms.uIonization,
+    },
     vertexShader: /* glsl */ `
-      attribute float aU;
-      varying float vU;
+      attribute vec3 aTangent;
+      attribute vec2 aFlow;
+      uniform float uTime;
+      uniform vec2 uViewport;
+      varying vec4 vPath;
+      varying float vOrbit;
       void main() {
-        vU = aU;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 tangent = mat3(modelViewMatrix) * aTangent;
+        vec2 dir = tangent.xy * (-mv.z) + mv.xy * tangent.z;
+        dir *= inversesqrt(max(dot(dir, dir), 1e-9));
+        vec4 clip = projectionMatrix * mv;
+        vOrbit = min(aFlow.x, 0.0);
+        float offset = uv.y * (vOrbit < 0.0 ? 12.0 : 6.0);
+        clip.xy += vec2(-dir.y, dir.x) * offset * 2.0 / uViewport * clip.w;
+        gl_Position = clip;
+        float grade = smoothstep(-12.0, -1.4, position.y) * (1.0 - smoothstep(17.0, 20.0, length(position.xz)));
+        vPath = vec4(uv.x, offset, grade, fract(uTime * aFlow.x + aFlow.y) - uv.x);
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform float uTime;
-      varying float vU;
+      uniform float uIonization;
+      varying vec4 vPath;
+      varying float vOrbit;
       void main() {
-        // Ultra-smooth endpoint feathering so each hairline melts effortlessly into deep space
-        float endFade = smoothstep(0.0, 0.08, vU) * smoothstep(1.0, 0.92, vU);
-        // Brighten cleanly as light grazes past the gravity well center (vU ~ 0.5)
-        float wellFocus = 0.82 + 0.52 * exp(-pow((vU - 0.5) * 3.2, 2.0));
-        // Crisp warm champagne-gold optical starlight (#f8e6ba)
-        vec3 col = vec3(1.0, 0.90, 0.68) * wellFocus;
-        float alpha = clamp(0.78 * endFade * wellFocus, 0.0, 0.96);
-        if (alpha < 0.004) discard;
-        gl_FragColor = vec4(col, alpha);
+        float u = vPath.x;
+        float d = abs(vPath.y);
+        float grade = vPath.z;
+        float alpha = grade * smoothstep(0.0, 0.05, min(u, 1.0-u));
+        float head = exp(-abs(vPath.w) * (vPath.w > 0.0 ? 21.0 : 135.0));
+        float line = exp(-2.2 * d*d) + (0.13 + head * 0.17) * exp(-0.18 * d*d);
+        vec3 col = mix(vec3(0.96, 0.21, 0.06), vec3(1.0, 0.71, 0.36), grade);
+        col += vec3(0.46, 0.92, 1.0) * head;
+        if (vOrbit < 0.0) {
+          alpha = (1.0 - u) * (0.52 + 0.62 * uIonization);
+          col = vOrbit < -1.5 ? vec3(1.0, 0.57, 0.19) : vec3(0.24, 0.73, 1.0);
+          line = exp(-0.72 * d*d) + 0.32 * exp(-0.042 * d*d);
+        }
+        gl_FragColor = vec4(col * line, alpha);
       }
     `,
   }));
+
+  function makeRibbon(steps, speed, phase) {
+    const geo = trackGeo(new THREE.PlaneGeometry(1, 1, steps, 1));
+    // One row per side. Negative speeds identify the orbital trails.
+    const vertices = (steps + 1) * 2;
+    const tangent = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
+    const flow = new THREE.BufferAttribute(new Float32Array(vertices * 2), 2);
+    geo.setAttribute('aTangent', tangent.setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aFlow', flow);
+    const { position, uv } = geo.attributes;
+    position.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < vertices; i++) {
+      uv.setY(i, i > steps ? -1 : 1);
+      flow.setXY(i, speed, phase);
+    }
+    const line = new THREE.Mesh(geo, ribbonMat);
+    line.frustumCulled = false;
+    line.renderOrder = 6;
+    scene.add(line);
+    const pos = position.array;
+    const size = 3 * (steps + 1);
+    function publish() {
+      pos.copyWithin(size, 0, size);
+      for (let i = 0; i <= steps; i++) {
+        const j = 3 * Math.max(0, i - 1);
+        const k = 3 * Math.min(steps, i + 1);
+        tangent.setXYZ(i, pos[k] - pos[j], pos[k + 1] - pos[j + 1], pos[k + 2] - pos[j + 2]);
+      }
+      tangent.array.copyWithin(size, 0, size);
+      position.needsUpdate = tangent.needsUpdate = true;
+    }
+    return { positions: pos, publish, line };
+  }
+
+  const trailSteps = 80;
+  const blueTrail = makeRibbon(trailSteps, -1, 0);
+  const amberTrail = makeRibbon(trailSteps, -2, 0);
 
   const photonSparkMat = trackMat(new THREE.SpriteMaterial({
     map: sparkTex || null,
@@ -674,29 +773,8 @@ export function createWorld(THREE, shared) {
     depthWrite: false,
   }));
 
-  const endSparkMat = trackMat(new THREE.SpriteMaterial({
-    map: sparkTex || null,
-    color: 0xf6e2b4,
-    transparent: true,
-    opacity: 0.52,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  }));
-
-  const uCurveAttr = new Float32Array(raySteps + 1);
-  for (let s = 0; s <= raySteps; s++) uCurveAttr[s] = s / raySteps;
-
-  for (let i = 0; i < raySpecs.length; i++) {
-    const spec = raySpecs[i];
-    const positions = new Float32Array((raySteps + 1) * 3);
-    const geo = trackGeo(new THREE.BufferGeometry());
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aU', new THREE.BufferAttribute(uCurveAttr, 1));
-
-    const line = new THREE.Line(geo, hairlineMat);
-    line.frustumCulled = false;
-    line.renderOrder = 6;
-    scene.add(line);
+  for (const spec of raySpecs) {
+    const ribbon = makeRibbon(raySteps, spec.speed, spec.phase);
 
     // Tiny gliding pinprick photon spark sliding smoothly along the curved geodesic hairline!
     const glider = new THREE.Sprite(photonSparkMat);
@@ -704,22 +782,16 @@ export function createWorld(THREE, shared) {
     glider.renderOrder = 7;
     scene.add(glider);
 
-    const spStart = new THREE.Sprite(endSparkMat);
-    const spEnd = new THREE.Sprite(endSparkMat);
-    spStart.scale.set(0.68, 0.68, 1);
-    spEnd.scale.set(0.68, 0.68, 1);
-    spStart.renderOrder = 6;
-    spEnd.renderOrder = 6;
-    scene.add(spStart, spEnd);
-
-    lightRays.push({ spec, geo, positions, glider, spStart, spEnd });
+    lightRays.push({ spec, glider, ...ribbon });
   }
 
   // --- 5. Organic Direct-World Curvature & Luminous Dropped Star Anchors (ZERO exposed slider!) ---
   const INITIAL_MASS = 0.26;
   let curvTarget = INITIAL_MASS;
   let curvCurrent = INITIAL_MASS;
-  let gwPhase = 0;
+  let orbitPhase = -0.56;
+  let startAngle = 0;
+  let lastMergerTime = -1;
   let burstAge = 99.0;
   let lastNarrativeStage = -1;
   let hasInteracted = false;
@@ -753,8 +825,7 @@ export function createWorld(THREE, shared) {
     depth: 6.9,
     pulsarX: 3.8,
     pulsarZ: -0.8,
-    gwPhase: 0,
-    burstAge: 99.0,
+    waves,
     anchors: [],
   };
 
@@ -849,8 +920,9 @@ export function createWorld(THREE, shared) {
   }
 
   function updateLightRays(elapsed) {
-    hairlineMat.uniforms.uTime.value = elapsed;
-    const gm = 18.0 + curvCurrent * 36.0;
+    ribbonMat.uniforms.uTime.value = elapsed;
+    shared.renderer.getDrawingBufferSize(viewport);
+    const gm = 1.40 + curvCurrent * 2.0;
 
     for (let rIdx = 0; rIdx < lightRays.length; rIdx++) {
       const ray = lightRays[rIdx];
@@ -887,26 +959,13 @@ export function createWorld(THREE, shared) {
           vz += (h / 6.0) * (k1v + 2 * k2v + 2 * k3v + k4v);
         }
 
-        let rx = x;
-        let rz = z;
-        const rClamp = Math.hypot(rx, rz);
-        if (rClamp > R_MAX - 0.18) {
-          const k = (R_MAX - 0.18) / rClamp;
-          rx *= k;
-          rz *= k;
-        }
-
-        const ry = evaluateManifoldY(rx, rz, simState) + 0.22;
-        pos[s * 3] = rx;
-        pos[s * 3 + 1] = ry;
-        pos[s * 3 + 2] = rz;
+        // Fade at the edge of the metric. Hard clamping folds outgoing paths
+        // against the rim and creates spurious bright arcs at high curvature.
+        pos[s * 3] = x;
+        pos[s * 3 + 1] = evaluateManifoldY(x, z, simState) + 0.22;
+        pos[s * 3 + 2] = z;
       }
-
-      ray.geo.attributes.position.needsUpdate = true;
-
-      ray.spStart.position.set(pos[0], pos[1], pos[2]);
-      const last = raySteps * 3;
-      ray.spEnd.position.set(pos[last], pos[last + 1], pos[last + 2]);
+      ray.publish();
 
       // Advance tiny pinprick photon spark smoothly along the geodesic hairline!
       const tP = (elapsed * ray.spec.speed + ray.spec.phase) % 1.0;
@@ -921,7 +980,8 @@ export function createWorld(THREE, shared) {
         pos[k0 + 2] + (pos[k1 + 2] - pos[k0 + 2]) * frac
       );
       const edgeFade = Math.min(1, Math.min(tP / 0.12, (1 - tP) / 0.12));
-      ray.glider.scale.setScalar(0.62 * edgeFade);
+      const radialFade = 1 - ease(17.0, 20, Math.hypot(ray.glider.position.x, ray.glider.position.z));
+      ray.glider.scale.setScalar(1.15 * edgeFade * radialFade * ease(-12, -1.4, ray.glider.position.y));
     }
   }
 
@@ -931,23 +991,29 @@ export function createWorld(THREE, shared) {
       curvCurrent += (curvTarget - curvCurrent) * Math.min(1, dt * 5.0);
     }
 
-    const depth = 4.2 + curvCurrent * 10.4;
-    const omega = 0.65 + curvCurrent * 1.45;
-    gwPhase += dt * omega * 1.85;
+    const t = ctx?.mergerTime ?? -1;
+    const merging = t >= 0;
+    const omega = 0.42 + curvCurrent * 0.48;
+    orbitPhase += dt * omega;
+    if (merging && (lastMergerTime < 0 || t < lastMergerTime)) startAngle = orbitPhase;
+    lastMergerTime = t;
+    if (burstAge < 4.0) burstAge += dt;
 
-    if (burstAge < 4.0) {
-      burstAge += dt;
-    }
-
-    // Place blue neutron pulsar cleanly separated on the right flank (x ~ +3.8..+4.1, z ~ -0.6..+0.6) matching astro_02_curvature.png!
-    const orbitAngle = -0.35 + gwPhase * 0.15;
-    const orbitR = 4.35 - curvCurrent * 0.45;
+    // Collapse to a hot unresolved remnant, then dissolve back to the initial
+    // binary to allow repeated experiments on the same spacetime surface.
+    const recovery = ease(3.85, 5.4, t);
+    const collapse = merging ? 1 - Math.pow(Math.max(0, 1 - t / COALESCENCE), 0.53) - recovery : 0;
+    const hot = ease(0, 1.5, t) * (1 - recovery);
+    const flash = ease(2.21, COALESCENCE, t) * Math.exp(-3.6 * Math.max(0, t - COALESCENCE));
+    const orbitAngle = merging && t < 3.7 ? startAngle + chirpPhase(t) : orbitPhase;
+    const orbitR = (5.15 - curvCurrent * 0.72) * (1 - collapse);
     const px = Math.cos(orbitAngle) * orbitR;
     const pz = Math.sin(orbitAngle) * orbitR;
-
-    const starWobble = 0.72;
-    const sx = -Math.cos(orbitAngle) * starWobble;
-    const sz = -Math.sin(orbitAngle) * starWobble;
+    const sx = -px * 0.17;
+    const sz = -pz * 0.17;
+    const depth = 4.2 + curvCurrent * 10.4 + 2.0 * collapse;
+    writeWaveProfile(waves, orbitPhase, burstAge, t, startAngle);
+    waveMap.needsUpdate = true;
 
     const activeAnchors = [];
     for (let i = userAnchors.length - 1; i >= 0; i--) {
@@ -966,16 +1032,13 @@ export function createWorld(THREE, shared) {
     simState.depth = depth;
     simState.pulsarX = px;
     simState.pulsarZ = pz;
-    simState.gwPhase = gwPhase;
-    simState.burstAge = burstAge;
     simState.anchors = activeAnchors;
 
-    manifoldUniforms.uTime.value = elapsed;
-    manifoldUniforms.uGwPhase.value = gwPhase;
+    manifoldUniforms.uPrimaryPos.value.set(sx, sz);
+    manifoldUniforms.uFlash.value = flash;
     manifoldUniforms.uCurvature.value = curvCurrent;
     manifoldUniforms.uDepth.value = depth;
     manifoldUniforms.uPulsarPos.value.set(px, pz);
-    manifoldUniforms.uBurstAge.value = burstAge;
 
     const setAnchorUniform = (u, idx) => {
       if (idx < activeAnchors.length) {
@@ -1006,30 +1069,50 @@ export function createWorld(THREE, shared) {
 
     // Seat fiery convective primary star cleanly inside the funnel throat
     const starY = -1.95 - curvCurrent * 0.95;
-    primaryStar.position.set(sx, starY, sz);
-    primaryStar.scale.setScalar(1.06 - curvCurrent * 0.14);
+    primaryStar.position.set(sx, starY - sz * 0.20, sz);
+    primaryStar.scale.setScalar(1.06 - curvCurrent * 0.14 - hot * 0.4 + flash * 0.33);
     primaryStarLight.position.copy(primaryStar.position);
     starUniforms.uTime.value = elapsed;
-    starUniforms.uCurvature.value = curvCurrent;
-    if (ctx?.camera) {
-      starCorona.lookAt(ctx.camera.position);
-    }
+    starUniforms.uFlash.value = flash;
+    starUniforms.uIonization.value = hot * 0.92;
 
-    // Keep orbiting blue-white pulsar & twin polar jets clearly visible right beside the primary star!
-    const pulsarY = Math.max(starY + 0.35, evaluateManifoldY(px, pz, simState) + 1.55);
+    const pulsarY = starY + 0.48 * (1 - collapse) - pz * 0.20;
     pulsarGroup.position.set(px, pulsarY, pz);
+    pulsarGroup.visible = collapse < 0.999;
+    pulsarGroup.scale.setScalar((1.0 + hot * 0.4) * (1 - ease(0.76, 1, collapse)));
     pulsarLight.position.set(px, pulsarY + 0.4, pz);
     jetAxis.rotation.y = elapsed * (4.2 + curvCurrent * 5.2);
-    jetMat.uniforms.uTime.value = elapsed;
 
-    orbitRing.scale.setScalar(orbitR / 3.75);
-    orbitRing.position.y = pulsarY - 0.55;
+    // Sample the recent orbit as the separation shrinks, leaving an inspiral wake.
+    const showTrail = collapse < 0.99;
+    blueTrail.line.visible = amberTrail.line.visible = showTrail;
+    if (showTrail) {
+      const inspiral = merging && t < COALESCENCE;
+      for (let i = 0; i <= trailSteps; i++) {
+        const u = i / trailSteps;
+        const prior = t - u * 0.71;
+        const a = inspiral ? startAngle + chirpPhase(prior) : orbitAngle - u * 2.2;
+        const fraction = inspiral ? Math.pow(1 - Math.max(0, prior) / COALESCENCE, 0.53) : 1 - collapse;
+        const distance = (5.15 - curvCurrent * 0.72) * fraction;
+        const x = Math.cos(a) * distance;
+        const z = Math.sin(a) * distance;
+        const k = i * 3;
+        blueTrail.positions[k] = x;
+        blueTrail.positions[k + 1] = starY + 0.48 * fraction - z * 0.20;
+        blueTrail.positions[k + 2] = z;
+        amberTrail.positions[k] = -x * 0.17;
+        amberTrail.positions[k + 1] = starY + z * 0.034;
+        amberTrail.positions[k + 2] = -z * 0.17;
+      }
+      blueTrail.publish();
+      amberTrail.publish();
+    }
 
     updateLightRays(elapsed);
   }
 
   function onPointerMove(raycaster) {
-    if (raycaster.intersectObject(pulsarCore, false).length > 0) {
+    if (pulsarGroup.visible && raycaster.intersectObject(pulsarCore, false).length > 0) {
       return { cursor: 'pointer', hoverLabel: '致密中子脉冲星 · 轻触加速双星旋进与引力波' };
     }
     if (raycaster.intersectObject(primaryStar, false).length > 0) {
@@ -1049,7 +1132,7 @@ export function createWorld(THREE, shared) {
 
   function onClick(raycaster, ctx) {
     // 1. Clicking orbiting pulsar accelerates inspiral + fires quadrupole GW burst!
-    if (raycaster.intersectObject(pulsarCore, false).length > 0) {
+    if (pulsarGroup.visible && raycaster.intersectObject(pulsarCore, false).length > 0) {
       triggerAction(ctx);
       return true;
     }
@@ -1113,6 +1196,11 @@ export function createWorld(THREE, shared) {
     },
     avatarAnchor: new THREE.Vector3(-8.5, 4.8, 12.0),
     guideTarget: new THREE.Vector3(0, -3.2, 0),
+    fitView(world, aspect) {
+      // Leave room for the pulsar's full orbit on narrow portrait screens.
+      const pullback = Math.max(1, 0.58 / aspect);
+      world.entryPose.pos.copy(entryPos).sub(entryLook).multiplyScalar(pullback).add(entryLook);
+    },
     throatPosition: throatPos.clone(),
     throatPos,
     paramConfig: {

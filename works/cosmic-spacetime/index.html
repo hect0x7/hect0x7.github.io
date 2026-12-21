@@ -36,10 +36,10 @@
     }
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='%2304060c' stroke='%23e6c37a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23f8eed4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body data-act="bigbang">
-  <!-- 全屏无缝 3D 深空舞台（纯净影院视口，零工作台控件） -->
+  <!-- 全屏深空舞台 -->
   <div class="cosmos-stage" id="stageViewport">
     <canvas id="stageCanvas" aria-label="时空织物五幕纯天体物理三维叙事舞台"></canvas>
     <div class="static-fallback" role="region" aria-label="静态观测说明">
@@ -106,7 +106,22 @@
       </button>
     </div>
 
-    <!-- 底部居中：纯影院叙事字幕层（无边框无滑块，悬停天体地标时轻柔浮现细标签） -->
+    <section class="lab" id="sandbox" aria-label="相对论实验" hidden>
+      <button type="button" id="btnMerger" aria-keyshortcuts="G">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="8" cy="15" r="3"/><circle cx="16" cy="9" r="2"/>
+          <path d="M2 14C2 7 10 2 17 3M22 10C22 17 14 22 7 21"/>
+        </svg>
+        <span>双星并合</span><kbd>G</kbd>
+      </button>
+      <label id="massControl" for="massDial">
+        <span>质量</span>
+        <input type="range" id="massDial" min="0.65" max="1.45" step="0.01" value="1" aria-valuetext="1.00×">
+        <output for="massDial" id="massValue">1.00×</output>
+      </label>
+    </section>
+
+    <!-- 底部居中影院叙事字幕 -->
     <footer class="cinema-subtitles" id="cinemaSubtitles">
       <div class="hover-part-pill" id="hoverPartPill" aria-live="polite"></div>
 
@@ -117,6 +132,6 @@
     </footer>
   </div>
 
-  <script type="module" src="js/app.js?v=16"></script>
+  <script type="module" src="js/app.js?v=19"></script>
 </body>
 </html>

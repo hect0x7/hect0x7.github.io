@@ -1,29 +1,29 @@
-import { loadModule } from './loading.js?v=109';
-import { sceneProgress } from './glb-assets.js?v=109';
+import { loadModule } from './loading.js?v=110';
+import { sceneProgress } from './glb-assets.js?v=110';
 import * as T from 'three';
-import { film } from './film.js?v=109';
-import { surfaces, reflections } from './surfaces.js?v=109';
-import { atmosphere, drift } from './air.js?v=109';
-import { obstacles, navigation } from './movement.js?v=109';
-import { createTour } from './choreography.js?v=109';
-import { forest } from './flora.js?v=109';
+import { film } from './film.js?v=110';
+import { surfaces, reflections } from './surfaces.js?v=110';
+import { atmosphere, drift } from './air.js?v=110';
+import { obstacles, navigation } from './movement.js?v=110';
+import { createTour } from './choreography.js?v=110';
+import { forest } from './flora.js?v=110';
 
 export const scenes = {
-    osakaMint: { load:()=>loadModule('./osaka-mint.js?v=109'), near:.085, far:960, seed:2487, spring:true },
-    philosophy:{ load:()=>loadModule('./philosophy.js?v=109'), near:.085, far:960, seed:3883, spring:true },
-    fushimi:   { load:()=>loadModule('./fushimi.js?v=109'), near:.085, far:960, seed:4611, spring:true },
-    funakawa:  { load:()=>loadModule('./funakawa.js?v=109'), near:.08, far:5000, seed:5141, spring:true },
-    sumaura:   { load:()=>loadModule('./sumaura.js?v=109'), near:.09, far:5600, seed:6056, spring:true },
-    yoshino:   { load:()=>loadModule('./yoshino.js?v=109'), near:.08, far:2600, seed:33671, spring:true },
-    kawaguchi: { load:()=>loadModule('./kawaguchi.js?v=109'), near:.09,  far:5600, seed:9262 },
-    kiyomizu:  { load:()=>loadModule('./kiyomizu.js?v=109'),near:.065,far:4500,seed:1013, scaleStep:8 },
-    rurikoin:  { load:()=>loadModule('./rurikoin.js?v=109'),near:.035,far:620, seed:298 },
-    arashiyama:{ load:()=>loadModule('./arashiyama.js?v=109'),near:.075, far:3600, seed:1217 },
-    toji:      { load:()=>loadModule('./toji.js?v=109'),  near:.065, far:1800, seed:1315, scaleStep:8, ownForest:true },
-    miyajima:  { load:()=>loadModule('./miyajima.js?v=109'),  near:.063, far:3900, seed:1414 }
+    fushimi:        { load:()=>loadModule('./fushimi.js?v=110'), near:.085, far:960, seed:4611, spring:true },
+    funakawa:       { load:()=>loadModule('./funakawa.js?v=110'), near:.08, far:5000, seed:5141, spring:true },
+    sumaura:        { load:()=>loadModule('./sumaura.js?v=110'), near:.09, far:5600, seed:6056, spring:true },
+    yoshino:        { load:()=>loadModule('./yoshino.js?v=110'), near:.08, far:2600, seed:33671, spring:true },
+    chidorigafuchi: { load:()=>loadModule('./chidorigafuchi.js?v=110'), near:.085, far:2800, seed:2487, spring:true },
+    daigoji:        { load:()=>loadModule('./daigoji.js?v=110'), near:.065, far:1800, seed:3883, spring:true },
+    kawaguchi: { load:()=>loadModule('./kawaguchi.js?v=110'), near:.09,  far:5600, seed:9262 },
+    kiyomizu:  { load:()=>loadModule('./kiyomizu.js?v=110'),near:.065,far:4500,seed:1013, scaleStep:8 },
+    rurikoin:  { load:()=>loadModule('./rurikoin.js?v=110'),near:.035,far:620, seed:298 },
+    arashiyama:{ load:()=>loadModule('./arashiyama.js?v=110'),near:.075, far:3600, seed:1217 },
+    toji:      { load:()=>loadModule('./toji.js?v=110'),  near:.065, far:1800, seed:1315, scaleStep:8, ownForest:true },
+    miyajima:  { load:()=>loadModule('./miyajima.js?v=110'),  near:.063, far:3900, seed:1414 }
 };
 
-let renderer;
+let renderer, weatherFactory;
 export function context(canvas, gl) {
     if (!renderer) {
         renderer = new T.WebGLRenderer({canvas, context:gl, antialias:false, alpha:false});
@@ -83,11 +83,14 @@ export async function create(name, canvas, gl, input, visitSignal, report=()=>{}
     const { camera, scene, w, loading, flush, lighting, mirror, blocked, plant, resolve } = setup(config,gpu,signal,progress);
     let disposed=false;
     let pendingFrame;
+    let weather, mode=0, rain=0, grade=0;
     const dispose = () => {
         if (disposed) return;
         disposed=true;
         if (pendingFrame && !gl.isContextLost()) gl.deleteSync(pendingFrame);
         gpu.setRenderTarget(null);
+        weather?.forEach(layer=>layer.effect.dispose());
+        weather=null;
         lighting.dispose();
         mirror.dispose();
         resolve.dispose();
@@ -147,6 +150,51 @@ export async function create(name, canvas, gl, input, visitSignal, report=()=>{}
         flush();
         const cull=spec.partition?.(w.scene.children.slice(firstBatch));
         const control = navigation(camera,spec,blocked,input,w.spring,createTour(name,spec.views));
+        // A 24 mm high film gate. Authored moves retain their own lenses.
+        // Only a manual pull takes ownership of the projection.
+        let manualFov;
+        function setLens(mm) {
+            control.interrupt();
+            input.moved();
+            manualFov=T.MathUtils.radToDeg(2*Math.atan(12/mm));
+        }
+        const focalLength=()=>12/Math.tan(T.MathUtils.degToRad(manualFov ?? camera.fov)/2);
+        function zoom(delta) {
+            if (manualFov==null || control.motion) return control.zoom(delta);
+            setLens(T.MathUtils.clamp(focalLength()*Math.exp(-.0011*T.MathUtils.clamp(delta,-500,500)),24,120));
+        }
+        function setGrade(index) {
+            grade=index;
+            resolve.look(grade,rain);
+        }
+        // No module fetch, draw, or particle allocation on the default route.
+        // Each fading layer has a single owner, even if a key reverses the fade.
+        async function setWeather(index,immediate=false) {
+            mode=index;
+            if (!mode) return;
+            weatherFactory ??= (await loadModule('./weather.js?v=110')).createWeather;
+            if (signal.aborted || mode!==index || weather?.has(index)) return;
+            const effect=weatherFactory(w,spec,name,camera,index);
+            weather ??= new Map();
+            weather.set(index,{effect,amount:immediate ? 1 : 0});
+        }
+        function updateWeather(dt,preset) {
+            const step=input.reduced ? 1 : dt/.46;
+            for (const [id,layer] of weather) {
+                layer.amount=T.MathUtils.clamp(layer.amount+(id===mode ? step : -step),0,1);
+                const opacity=T.MathUtils.smoothstep(layer.amount,0,1);
+                if (id===2 && rain!==opacity) {
+                    rain=opacity;
+                    resolve.look(grade,rain);
+                }
+                if (opacity) layer.effect.update(dt,preset,opacity);
+                else {
+                    layer.effect.dispose();
+                    weather.delete(id);
+                }
+            }
+            if (!weather.size) weather=null;
+        }
         // Lock to an authored subject while framed. A free look hands focus
         // back to the depth meter, even if the eye hasn't moved.
         const forward=new T.Vector3(), aim=new T.Vector3();
@@ -251,6 +299,7 @@ export async function create(name, canvas, gl, input, visitSignal, report=()=>{}
             const mirrors = {};
             scene.traverse(o=>{if(o.userData.surface) mirrors[o.userData.surface]=o.userData.passes||0;});
             return { name, ...stats(), samples:resolve.samples, ceiling:spec.ceiling,
+                weather:mode, weatherLayers:weather?.size ?? 0, rain, grade, focalLength:focalLength(),
                 position:camera.getWorldPosition(new T.Vector3()).toArray(),
                 yaw:camera.rotation.y,pitch:camera.rotation.x,fov:camera.fov,fly:control.fly,
                 fps,mirrors,calls:gpu.info.render.calls,triangles:gpu.info.render.triangles,
@@ -277,12 +326,19 @@ export async function create(name, canvas, gl, input, visitSignal, report=()=>{}
                 gpu.setSize(pendingWidth,pendingHeight,false);
             const dt = T.MathUtils.clamp(delta,.001,.085);
             w.clock.value+=dt;
+            if (control.motion) manualFov=undefined;
+            const previousFov=camera.fov;
             control.update(dt);
+            if (manualFov!=null) {
+                camera.fov=input.reduced ? manualFov : T.MathUtils.damp(previousFov,manualFov,13,dt);
+                camera.updateProjectionMatrix();
+            }
             const lightChanged=lighting(spec,preset,delta);
             w.updateForest?.(camera);
             cull?.(camera,gpu.shadowMap.needsUpdate);
             spec.update?.(w.clock.value,camera);
             petals(camera,dt);
+            if (weather) updateWeather(dt,preset);
             gpu.info.reset();
             mirror.draw(lightChanged || gpu.shadowMap.needsUpdate);
             resolve.draw();
@@ -342,7 +398,19 @@ export async function create(name, canvas, gl, input, visitSignal, report=()=>{}
                 if (enlarge) gpu.setSize(printWidth,printHeight,false);
                 resolve.draw();
                 if (gl.isContextLost()) throw new Error('WebGL context lost');
-                copy(canvas);
+                if (!input.scope) copy(canvas);
+                else {
+                    // Match the visible gate, without printing the black bars
+                    // or allocating another WebGL target.
+                    const crop=document.createElement('canvas');
+                    crop.width=Math.min(canvas.width,Math.round(canvas.height*2.39));
+                    crop.height=Math.min(canvas.height,Math.round(canvas.width/2.39));
+                    try {
+                        crop.getContext('2d').drawImage(canvas,
+                            Math.round((crop.width-canvas.width)/2),Math.round((crop.height-canvas.height)/2));
+                        copy(crop);
+                    } finally { crop.width=crop.height=0; }
+                }
             } finally {
                 if (enlarge) {
                     gpu.setSize(pendingWidth,pendingHeight,false);
@@ -350,7 +418,9 @@ export async function create(name, canvas, gl, input, visitSignal, report=()=>{}
                 }
             }
         }
-        return {control,ready,render,resize,redraw:resolve.present,capture,spring:w.spring};
+        return {control,ready,render,resize,redraw:resolve.present,capture,spring:w.spring,
+            setWeather,setGrade,setLens,focalLength,zoom,
+            goto(index) { manualFov=undefined; control.goto(index); }};
     } catch (error) {
         batch.abort();
         dispose();

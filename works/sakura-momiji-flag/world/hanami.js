@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { MeshData } from './flora.js?v=109';
+import { MeshData } from './flora.js?v=110';
 
 const {sin,cos,PI,hypot}=Math;
 const sides=[-1,1];

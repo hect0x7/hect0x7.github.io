@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
+import { loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
 
 // Each atlas island has five native pixels of colour extrusion. Stop the
 // trilinear footprint at the last safe mip, including on receding eaves.

@@ -5,6 +5,8 @@
 // Epoch Ring at y = -7.8, interactive Causal-Reach (Timelike/Null) vs Spacelike geodesic inspection arcs,
 // and bottom-apex t = 0 Primordial Singularity Seed returning cleanly to Act 1 via singularity-morph.
 
+import { createDeepSky } from '../shared/deepSky.js';
+
 const H_FUTURE = 10.5;   // Exact 45° Future Light Cone (y: 0 -> +10.5, r = y)
 const H_CMB = 7.8;       // Exact 45° Past Light Cone to CMB Last-Scattering Ring (y: 0 -> -7.8, r = |y|)
 const Y_SEED = -14.2;    // Bottom-apex Primordial Singularity Seed (t = 0)
@@ -30,58 +32,6 @@ function causalRadiusAtY(y) {
   const u = Math.max(0, Math.min(1, (y - Y_SEED) / (-H_CMB - Y_SEED)));
   return H_CMB * Math.pow(u, 0.88);
 }
-
-// Pure Procedural Circular Pinprick Starfield Dome Shader (#03050a base, ZERO blocky square pixels)
-const SPACE_SKY_VERT = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const SPACE_SKY_FRAG = /* glsl */ `
-  precision highp float;
-  varying vec3 vDir;
-
-  float hash13(vec3 p3) {
-    p3 = fract(p3 * 0.1031);
-    p3 += dot(p3, p3.zyx + 31.32);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-
-  void main() {
-    vec3 d = normalize(vDir);
-    float galLat = dot(d, normalize(vec3(-0.32, 0.90, 0.28)));
-    float mw = exp(-galLat * galLat * 24.0) * 0.008;
-
-    vec3 starSum = vec3(0.0);
-    for (int tier = 0; tier < 3; tier++) {
-      float sc = tier == 0 ? 150.0 : (tier == 1 ? 260.0 : 410.0);
-      vec3 cell = floor(d * sc);
-      vec3 local = fract(d * sc) - 0.5;
-      float rnd = hash13(cell + float(tier) * 29.17);
-      float thresh = tier == 0 ? 0.986 : (tier == 1 ? 0.989 : 0.992);
-      if (rnd > thresh) {
-        vec3 j = vec3(hash13(cell + 1.3), hash13(cell + 2.7), hash13(cell + 5.1)) - 0.5;
-        float dist = length(local - j * 0.55);
-        float mag = (rnd - thresh) / (1.0 - thresh);
-        float sz = mix(0.085, 0.17, mag * mag);
-        float pin = smoothstep(sz, 0.0, dist);
-        pin *= pin;
-        float t = hash13(cell + 9.2);
-        vec3 tint = t < 0.34 ? vec3(0.66, 0.84, 1.0) : (t < 0.72 ? vec3(0.98, 0.98, 1.0) : vec3(1.0, 0.86, 0.64));
-        starSum += tint * pin * mix(0.38, 1.48, mag);
-      }
-    }
-
-    vec3 col = vec3(0.0005, 0.0010, 0.0028) + vec3(0.28, 0.44, 0.85) * mw + starSum;
-    gl_FragColor = vec4(col, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
 
 // Optical Architectural Glass Light Cone Shader (clean Fresnel glass, razor-narrow golden causal wavefronts,
 // transparent lower cone fade during singularity-morph!)
@@ -147,18 +97,20 @@ const CONE_GLASS_FRAG = /* glsl */ `
     float morphClear = smoothstep(3.2, 11.5, camSeedDist);
     float glassWeight = mix(0.14 * morphClear, 1.0, lowerApexClear) * mix(0.22, 1.0, morphClear);
 
-    vec3 glassBase = vec3(0.012, 0.024, 0.064);
-    vec3 goldFresnel = vec3(0.76, 0.54, 0.30);
-    vec3 pulseCol = vec3(0.98, 0.78, 0.38);
-
-    vec3 col = mix(glassBase, goldFresnel, 0.22 + 0.78 * fresnel) * (0.40 + 1.05 * fresnel)
-             + vec3(0.96, 0.84, 0.62) * (rimTight * 0.82 + spec)
-             + goldFresnel * grid * 0.72
-             + pulseCol * pulseGlow * 1.25
-             + vec3(0.95, 0.78, 0.44) * uHover * 0.14;
-
-    float baseAlpha = (0.055 + fresnel * 0.28 + rimTight * 0.24 + grid * 0.14 + spec * 0.20 + uHover * 0.04) * glassWeight;
-    float alpha = clamp(baseAlpha + pulseGlow * 0.44 * morphClear, 0.0, 0.82);
+    // Differentiate the two causal branches even between interactive pulses.
+    float future = smoothstep(-.6,.6,y);
+    vec3 tint = mix(vec3(1.,.38,.064),vec3(.08,.54,1.),future);
+    vec3 glassBase = mix(vec3(.028,.008,.003),vec3(.004,.022,.086),future);
+    vec3 rim = mix(tint,vec3(1.,.84,.56),.45);
+    vec3 pulseCol = mix(tint,vec3(1.),.28);
+    float cascade = pow(.5 + .5*cos(phi*24.), 6.);
+    float stria = cascade * (.44 + .44*sin(4.*phi + .5*y - uTime*.96));
+    float waist = exp(-abs(y)*.46);
+    vec3 col = glassBase + tint * (stria*.38 + grid*.48 + waist*.78 + uHover*.08)
+             + rim * (fresnel*1.6 + rimTight*.9 + spec)
+             + pulseCol * pulseGlow * 1.55;
+    float baseAlpha = (.13 + fresnel*.41 + rimTight*.24 + grid*.22 + stria*.21 + spec*.2 + waist*.25 + uHover*.04)*glassWeight;
+    float alpha = clamp(baseAlpha + pulseGlow*.5*morphClear,0.,.88);
     if (alpha < 0.004) discard;
 
     gl_FragColor = vec4(col, alpha);
@@ -184,7 +136,8 @@ const CMB_RING_FRAG = /* glsl */ `
   void main() {
     vec2 sampUv = vec2(fract(vUv.x * 3.0), 0.44 + vUv.y * 0.12);
     vec3 raw = texture2D(uCmbTex, sampUv).rgb;
-    vec3 lin = pow(max(raw, vec3(0.0)), vec3(2.2));
+    // The sRGB sampler already returned linear radiance.
+    vec3 lin = raw;
     float edge = smoothstep(0.14, 0.0, vUv.y) + smoothstep(0.86, 1.0, vUv.y);
     vec3 col = lin * 1.15 + vec3(0.82, 0.58, 0.26) * edge * 0.45;
     gl_FragColor = vec4(col, 0.94);
@@ -267,10 +220,12 @@ const NOW_PLANE_FRAG = /* glsl */ `
     col += (webSapphire * (filA * 0.58 + filB * 0.38) + webGoldNode * (filA * filB * 1.05 + tinyNodes * 1.15)) * webMask;
 
     // 3) Pure Symmetric Observatory Polar Coordinate Grid (8 concentric rings + 24 hairline spokes)
-    float ringFreq = abs(sin(r * PI / 2.375));
-    float ringLine = smoothstep(0.036, 0.0, ringFreq);
-    float spokeDist = abs(sin(ang * 12.0)) * r;
-    float spokeLine = smoothstep(0.044, 0.0, spokeDist) * smoothstep(0.6, 1.6, r);
+    float ringPhase = r * PI / 2.375;
+    float ringAA = clamp(fwidth(ringPhase), .028, .6);
+    float ringLine = 1. - smoothstep(0., ringAA, abs(sin(ringPhase)));
+    float spokePhase = ang * 12.;
+    float spokeAA = clamp(fwidth(spokePhase), .023, .6);
+    float spokeLine = (1. - smoothstep(0.,spokeAA,abs(sin(spokePhase)))) * smoothstep(.6,1.6,r);
     float gridAlpha = max(ringLine * 0.65, spokeLine * 0.42);
 
     vec3 gridCol = mix(vec3(0.18, 0.36, 0.74), vec3(0.76, 0.58, 0.34), smoothstep(11.5, R_NOW, r) * 0.52);
@@ -280,13 +235,13 @@ const NOW_PLANE_FRAG = /* glsl */ `
     if (uProbePing.z > 0.01) {
       float dp = length(p - uProbePing.xy);
       float ringR = (1.0 - uProbePing.z) * 4.2 + 0.35;
-      float pRing = exp(-pow((dp - ringR) / 0.14, 2.0)) * uProbePing.z;
+      float pRing = exp(-pow(abs(dp - ringR) / 0.14, 2.0)) * uProbePing.z;
       float pDot = exp(-dp * dp * 3.8) * uProbePing.z;
       col += vec3(0.38, 0.72, 1.0) * (pRing * 1.25 + pDot * 1.45);
     }
 
     // 5) Crisp hairline outer rim glow & central Present-Event radiance
-    float outerRim = exp(-pow(r - (R_NOW - 0.10), 2.0) * 24.0);
+    float outerRim = exp(-pow(abs(r - (R_NOW - 0.10)), 2.0) * 24.0);
     float centerGlow = exp(-r * r * 0.52) * (0.85 + uPulseEnergy * 0.55);
     col += vec3(0.94, 0.78, 0.48) * (outerRim * 0.75 + centerGlow * 0.75);
 
@@ -386,16 +341,7 @@ export function createWorld(THREE, shared) {
       : null
   );
 
-  const skyGeo = trackGeo(new THREE.SphereGeometry(280, 48, 32));
-  const skyMat = trackMat(new THREE.ShaderMaterial({
-    vertexShader: SPACE_SKY_VERT,
-    fragmentShader: SPACE_SKY_FRAG,
-    side: THREE.BackSide,
-    depthWrite: false,
-  }));
-  const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  skyDome.frustumCulled = false;
-  scene.add(skyDome);
+  createDeepSky(THREE, scene, disposables, mulberry32(142001), -.38);
 
   const bgGalaxySpecs = [
     [29, 14, -46, 5.2, 0.45, 0],
@@ -532,6 +478,67 @@ export function createWorld(THREE, shared) {
   const meridianLines = new THREE.LineSegments(meridianGeo, goldHairlineMat);
   meridianLines.renderOrder = 5;
   coneGroup.add(meridianLines);
+
+  // Pulsed null worldlines in units c=1. A fixed azimuth and xz = ct * dir
+  // carry each packet continuously from the past cone through the event to
+  // the opposite future generator. The head and fading wake share one draw.
+  const packetSamples = 112;
+  const tracks = new Float32Array(meridianCount * packetSamples * 3);
+  for (let i = 0; i < meridianCount; i++) {
+    for (let j = 0; j < packetSamples; j++) {
+      const base = (i * packetSamples + j) * 3;
+      tracks[base] = (i + .5) * Math.PI * 2 / meridianCount;
+      tracks[base+1] = (i * .618034) % 1;
+      tracks[base+2] = j / (packetSamples - 1);
+    }
+  }
+  const packetGeo = trackGeo(new THREE.BufferGeometry());
+  packetGeo.setAttribute('position', new THREE.BufferAttribute(tracks, 3));
+  const packetMat = trackMat(new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: coneGlassMat.uniforms.uTime,
+      uHeight: { value: new THREE.Vector2(H_CMB, H_FUTURE) },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec2 uHeight;
+      varying vec3 vTint;
+      varying float vHead;
+      varying float vGain;
+      void main() {
+        float tail = position.z;
+        float ct = fract(position.y + uTime*.212) * (uHeight.x + uHeight.y + 3.5) - uHeight.x - tail*3.5;
+        vec3 point = vec3(cos(position.x),1.,sin(position.x)) * ct;
+        vec4 mv = modelViewMatrix * vec4(point,1.);
+        float activeTrack = smoothstep(-uHeight.x,-uHeight.x+.61,ct) * (1.-smoothstep(uHeight.y-.55,uHeight.y,ct));
+        vHead = 1.-smoothstep(.0,.048,tail);
+        vGain = activeTrack * (1.-tail)*(1.-tail);
+        vTint = mix(vec3(1.,.39,.08), vec3(.05,.64,1.), smoothstep(-.8,.8,ct));
+        gl_PointSize = clamp((6.2 + 23.*vHead)*44./max(.1,-mv.z),2.,48.);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vTint;
+      varying float vHead;
+      varying float vGain;
+      void main() {
+        vec2 p = gl_PointCoord*2.-1.;
+        float r2 = dot(p,p);
+        float core = exp(-r2 * (4.4+96.*vHead));
+        float halo = exp(-r2*4.)*.21;
+        gl_FragColor = vec4(mix(vTint, vec3(1.), vHead*core), (core + halo)*vGain);
+      }
+    `,
+  }));
+  const packets = new THREE.Points(packetGeo, packetMat);
+  packets.renderOrder = 8;
+  packets.frustumCulled = false;
+  packets.raycast = () => {}; // Positions encode packet parameters, not pickable geometry.
+  coneGroup.add(packets);
 
   // 3e) Isotropic Planck CMB Last-Scattering Epoch Ring at y = -7.8, r = 7.8
   const cmbRingGeo = trackGeo(new THREE.CylinderGeometry(H_CMB + 0.08, H_CMB + 0.08, 0.68, 96, 1, true));
@@ -784,7 +791,8 @@ export function createWorld(THREE, shared) {
     map: sparkTex,
     color: 0xffe3a6,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.98,
+    depthTest: false,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   })));
@@ -892,6 +900,17 @@ export function createWorld(THREE, shared) {
     return false;
   }
 
+  // Frame both generator rims between the top plaque and the bottom subtitles.
+  // The spacelike plane continues beyond the viewport on narrow devices.
+  function fitView(world, aspect) {
+    const compact = window.innerWidth <= 720 || window.innerHeight <= 500;
+    const room = window.innerHeight <= 500 ? 82 : compact ? 135 : 158;
+    const inset = (window.innerWidth * .5 - 350) / window.innerHeight;
+    const clearsPlaque = !compact && inset > .36;
+    const vertical = clearsPlaque ? 42 : 17.3 / Math.max(.24, .5 - room / window.innerHeight);
+    world.entryPose.pos.z = Math.max(42, 32 / aspect, vertical);
+  }
+
   function update(dt, elapsed) {
     const safeDt = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
 
@@ -910,7 +929,7 @@ export function createWorld(THREE, shared) {
     apexFlare.scale.set(waistSc, waistSc, 1);
     presentLight.intensity = 2.2 + apexFlash * 2.4;
 
-    const seedSc = 2.0 + 0.18 * Math.sin(elapsed * 2.6 + 1.0) + hoverSeedSmooth * 0.75;
+    const seedSc = 3.25 + 0.24 * Math.sin(elapsed * 2.6 + 1.0) + hoverSeedSmooth * .95;
     seedFlare.scale.set(seedSc, seedSc, 1);
     cmbRingMesh.rotation.y = elapsed * 0.025;
 
@@ -1124,6 +1143,7 @@ export function createWorld(THREE, shared) {
     triggerAction,
     advanceStory,
     update,
+    fitView,
     onEnter,
     onLeave,
     onPointerMove,

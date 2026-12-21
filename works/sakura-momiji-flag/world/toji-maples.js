@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=109';
-import { trees, templates, lamps, sprouts, iris, azalea, limbs, blades } from './toji-grove.js?v=109';
+import { loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=110';
+import { trees, templates, lamps, sprouts, iris, azalea, limbs, blades } from './toji-grove.js?v=110';
 
 const {sin,cos,PI,abs,max,min,floor,sqrt} = Math;
 const V=T.Vector3;

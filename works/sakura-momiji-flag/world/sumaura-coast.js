@@ -1,7 +1,7 @@
-import { staticPatches } from './surfaces.js?v=109';
+import { staticPatches } from './surfaces.js?v=110';
 import * as T from 'three';
-import { gardens } from './cherry-avenue.js?v=109';
-import { loadBin, loadGlb, loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=109';
+import { gardens } from './cherry-avenue.js?v=110';
+import { loadBin, loadGlb, loadSurfaceTexture, sceneAssetUrl } from './glb-assets.js?v=110';
 
 const {lerp,smoothstep}=T.MathUtils;
 const asset=file=>sceneAssetUrl('05_sumaura',file);

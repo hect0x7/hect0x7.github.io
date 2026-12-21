@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { fern } from './groundcover.js?v=109';
-import { autumn, hillsides } from './hozu-forest.js?v=109';
-import { loadGlb, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
+import { fern } from './groundcover.js?v=110';
+import { autumn, hillsides } from './hozu-forest.js?v=110';
+import { soaringFlock, toroNagashi } from './life.js?v=110';
+import { loadGlb, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
 
 const { abs, min, max, sin, cos, floor } = Math;
 const { smoothstep, lerp, clamp } = T.MathUtils;
@@ -1345,6 +1346,16 @@ export function build(w) {
     valleyTown(w);
     const rocks=[];
     const update=river(w,rocks);
+    const kites=soaringFlock(w,{x:8,y:51.6,z:-181,rx:26,rz:22,count:5,scale:1.13});
+    // Positive Z runs downstream. Keep the upper reach east of both
+    // yakatabune tracks and break the near-bank drift around the jetty.
+    const lanterns=toroNagashi(w,{y:0,scale:1,lanes:[
+        {points:[[5,-183],[9,-152],[7.8,-129],[10,-109],[12,-86]],count:8,speed:.29},
+        {points:[[13,-157],[11.7,-137],[15,-118],[16.4,-93]],count:4,speed:.24},
+        {points:[[32,-24],[30,-16],[31.8,-10],[30.6,-3.2]],count:4,speed:.18},
+        {points:[[30.4,3],[31.9,9],[30.2,18],[32,31]],count:6,speed:.19},
+        {points:[[35,6.8],[36,11],[34.6,19],[35.8,29]],count:4,speed:.23}
+    ]});
     return {
         views:[
             {eye:[0,42,0],at:[.0149,29.685,-100],fov:26.498,portraitLift:19},
@@ -1365,6 +1376,8 @@ export function build(w) {
         ground,walkable,occupied:update.occupied,
         update(t,camera) {
             update(t,camera);
+            kites(t);
+            lanterns(t);
             ferns.visible=ferns.boundingSphere.distanceToPoint(camera.position)<43*camera.projectionMatrix.elements[5];
         }
     };

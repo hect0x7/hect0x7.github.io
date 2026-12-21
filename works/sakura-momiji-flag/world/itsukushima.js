@@ -1,9 +1,10 @@
 import * as T from 'three';
-import {loadBin, loadGlb, registerGlbColliders, sceneAssetUrl} from './glb-assets.js?v=109';
+import {loadBin, loadGlb, registerGlbColliders, sceneAssetUrl} from './glb-assets.js?v=110';
 
-import { MeshData } from './flora.js?v=109';
-import { fern } from './groundcover.js?v=109';
-import { staticPatches } from './surfaces.js?v=109';
+import { MeshData } from './flora.js?v=110';
+import { fern } from './groundcover.js?v=110';
+import { staticPatches } from './surfaces.js?v=110';
+import { sacredDeer } from './life.js?v=110';
 
 const {sin,cos,hypot,max,min,abs,PI,floor}=Math;
 const {smoothstep,lerp}=T.MathUtils;
@@ -26,6 +27,21 @@ const ca=Math.cos(.206), sa=Math.sin(.206);
 export function quay(u,h,d) {
     return world(-.936-ca*d-sa*u,h,58+sa*d-ca*u);
 }
+
+// Project in metres on all three planes. Adding height to the plan UVs
+// collapses a whole band of texels on the steep return of the headland.
+const slopeMaps=`
+    vec3 slopeWeights(vec3 n) {
+        vec3 weight=n*n;
+        weight*=weight;
+        return weight/max(dot(weight,vec3(1.)),.001);
+    }
+    vec3 slopeSample(sampler2D page,vec3 p,vec3 weight) {
+        return weight.x*texture2D(page,p.yz).rgb+
+               weight.y*texture2D(page,p.zx).rgb+
+               weight.z*texture2D(page,p.xy).rgb;
+    }`;
+
 // Closed, polar cross-sections keep inlets continuous around the whole
 // island. The final ring dives below the tide even at the rocky headlands.
 function islands(w) {
@@ -66,18 +82,19 @@ function islands(w) {
             uniform sampler2D noiseMap;
             uniform float nightMix;
             varying vec3 p,n;
+            ${slopeMaps}
             void main() {
                 vec3 N=normalize(n);
-                vec2 uv=p.xz+p.y*vec2(.31,.71);
-                vec2 mass=texture2D(noiseMap,uv*.009).rg;
-                vec2 fleck=texture2D(noiseMap,uv*.095).rg;
+                vec3 weight=slopeWeights(N);
+                vec2 mass=slopeSample(noiseMap,p*.009,weight).rg;
+                vec2 fleck=slopeSample(noiseMap,p*.095,weight).rg;
                 float trees=smoothstep(.41,.63,.62*mass.r+.38*fleck.g);
                 vec3 leaves=mix(vec3(.014,.062,.036),vec3(.212,.046,.012),trees);
                 leaves+=vec3(.15,.063,.009)*smoothstep(.56,.81,mass.g*.63+fleck.r*.37);
                 vec3 rock=mix(vec3(.041,.042,.052),vec3(.221,.177,.125),fleck.r);
                 // Break up the understory between full tree meshes. Sample in
                 // metres on the slope so the far layer keeps its own scale.
-                vec2 grove=texture2D(noiseMap,uv*.033+mass*.041).rg;
+                vec2 grove=slopeSample(noiseMap,p*.033+mass.rgr*.041,weight).rg;
                 float crown=smoothstep(.28,.72,.72*grove.r+.28*fleck.g);
                 leaves*=.48+.91*crown;
                 leaves+=vec3(.095,.031,.004)*smoothstep(.43,.74,grove.g)*crown;
@@ -248,7 +265,7 @@ export function hillside(w) {
     for(const u of us) for(const d of ds) {
         const y=slope(u,d), id=colors.length/3;
         position.setXYZ(id,...quay(u,y,d));
-        uv.setXY(id,(u+.34*y)*.24,(d+.69*y)*.24);
+        uv.setXY(id,u*.24,d*.24);
         const tone=.68+.28*rng()+.15*sin(u*.082+d*.13)+.11*cos(d*.061-u*.034);
         const sand=1-smoothstep(y,.8,3);
         colors.push((.078+.29*sand)*tone,(.097+.16*sand)*tone,(.049+.11*sand)*tone);
@@ -261,10 +278,22 @@ export function hillside(w) {
     land.roughnessMap=null;
     land.onBeforeCompile=shader=>{
         shader.uniforms.grain=w.sky.noiseMap;
-        shader.fragmentShader='uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-            float patchiness=texture2D(grain,vMapUv*.054).g;
-            vec3 soil=texture2D(map,vMapUv*.71+patchiness*.54).rgb;
+        shader.fragmentShader='uniform sampler2D grain;\n'+slopeMaps+'\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+            vec3 terrain=cameraPosition-vViewPosition*mat3(viewMatrix);
+            vec3 weights=slopeWeights(vNormal*mat3(viewMatrix));
+            float patchiness=slopeSample(grain,terrain*.013,weights).g;
+            vec3 soilUV=terrain*.17;
+            vec3 soil=slopeSample(map,soilUV,weights);
             diffuseColor.rgb*=(.58+patchiness)*(.59+soil*1.61);
+        `).replace('#include <normal_fragment_maps>',`
+            // Rotate the sampled slopes back into their world axes before
+            // projecting the joint gradient onto the terrain tangent plane.
+            vec2 gx=texture2D(normalMap,soilUV.yz).xy*2.-1.;
+            vec2 gy=texture2D(normalMap,soilUV.zx).xy*2.-1.;
+            vec2 gz=texture2D(normalMap,soilUV.xy).xy*2.-1.;
+            vec3 tilt=mat3(viewMatrix)*(weights.x*vec3(0.,gx)+
+                weights.y*vec3(gy.y,0.,gy.x)+weights.z*vec3(gz,0.));
+            normal=normalize(normal+tilt-normal*dot(normal,tilt));
         `);
     };
     w.mesh(g,land,false,true);
@@ -881,6 +910,18 @@ function maples(w,bytes) {
 
 export function shrine(w) {
     const foreground=new T.Vector3(44,4,60);
+    // Carex verge of the level sand slab. The clear walk follows d=2.16,
+    // the lantern bases d=.49, and the bridge stairs start beyond u=25.
+    function sika(u,d,turn,scale,stag,grazing) {
+        const [x,y,z]=quay(u,1.282,d);
+        w.block(x,z,.62*scale,.62*scale,y,y+1.26*scale);
+        return {x,y,z,yaw:angle+.206+turn,scale,stag,grazing};
+    }
+    const deer=sacredDeer(w,{herd:[
+        sika(13.2,4.5,1.05,1.06,true,false),
+        sika(15.4,5.2,-1.02,.91,false,true),
+        sika(22.1,5.36,2.18,.78,false,false)
+    ]});
     let acer;
     w.load(loadGlb(asset('miyajima.glb'),w,{atlasCount:24,prepare(root,own){
         architecture(w,root);
@@ -889,6 +930,7 @@ export function shrine(w) {
     w.load(loadBin(asset('maple.bin'),w).then(bytes=>{acer=maples(w,bytes);}));
     return {
         update(time,camera) {
+            deer(time);
             camera.layers.enable(1);
             if (!acer) return;
             acer.near.visible=camera.position.distanceToSquared(foreground)<125*125;

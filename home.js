@@ -1592,7 +1592,7 @@ async function bootEngine(forceMain = false) {
   syncEnginePause();
   let instance;
   try {
-    const { mountHome3D } = await import("./home3d/mount.js?v=3");
+    const { mountHome3D } = await import("./home3d/mount.js?v=4");
     if (!current()) return;
     instance = await mountHome3D($("#cosmos"), {
       works: WORKS.map(({ slug }) => ({ slug })),

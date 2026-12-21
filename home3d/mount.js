@@ -18,7 +18,7 @@ export async function mountHome3D(canvas, opts, forceMain = false) {
   const { onReady, onFail, onDrawing, ...options } = opts;
   const text = prepareText();
   async function renderOnPage() {
-    const [{ createHome3D }, textLayer] = await Promise.all([import('./engine.js?v=25'), text]);
+    const [{ createHome3D }, textLayer] = await Promise.all([import('./engine.js?v=26'), text]);
     onDrawing();
     return createHome3D(canvas, { ...options, onReady, onFail, textLayer });
   }
@@ -26,7 +26,7 @@ export async function mountHome3D(canvas, opts, forceMain = false) {
 
   let worker, surface, textLayer;
   try {
-    worker = new Worker(new URL('./renderer.js?v=6', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./renderer.js?v=7', import.meta.url), { type: 'module' });
     const ready = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('离屏渲染线程未响应')), 4500);
       worker.onmessage = ({ data }) => {

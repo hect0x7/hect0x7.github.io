@@ -1,8 +1,8 @@
 // Wind and water are bands of the same noise, read at independent offsets.
 // Frequencies are in Hz. Tide is a period in seconds, bell is the fundamental.
 const places = {
-    osakaMint:  { wind:315, water:760, flow:.09, bird:1860 },
-    philosophy: { wind:265, water:630, flow:.17, bird:1690 },
+    chidorigafuchi: { wind:270, water:520, flow:.14, bird:1820, oar:true },
+    daigoji:        { wind:245, water:610, flow:.11, bell:138 },
     fushimi:    { wind:225, water:490, flow:.14, bird:1790, oar:true },
     funakawa:   { wind:195, water:810, flow:.19, bird:2070 },
     sumaura:    { wind:180, water:125, flow:.36, tide:7.8 },
@@ -149,11 +149,53 @@ function hold(param,now) {
     return level;
 }
 
+// Bake the patter into a stereo loop. Short noise grains land independently
+// on either side and wrap across the seam, without scheduling a node per drop.
+function rainfall(ctx,noise,master) {
+    const rate=ctx.sampleRate, white=noise.getChannelData(0);
+    const texture=ctx.createBuffer(2,Math.round(rate*5.37),rate);
+    for (let side=0;side<2;side++) {
+        const data=texture.getChannelData(side);
+        const offset=Math.floor(between(0,white.length));
+        for (let i=0;i<data.length;i++) data[i]=.036*white[(i+offset)%white.length];
+        for (let at=0;at<data.length;at+=Math.ceil(rate*between(.002,.046))) {
+            const length=Math.ceil(rate*between(.009,.035)), level=between(.025,.13);
+            const start=Math.floor(between(0,white.length-length));
+            for (let i=0;i<length;i++) {
+                const decay=1-i/length;
+                data[(at+i)%data.length]+=white[start+i]*level*decay*decay;
+            }
+        }
+    }
+    const source=ctx.createBufferSource(), band=ctx.createBiquadFilter(), mix=ctx.createGain();
+    source.buffer=texture;
+    source.loop=true;
+    band.type='bandpass';
+    band.frequency.value=2800;
+    band.Q.value=.68;
+    mix.gain.value=0;
+    source.connect(band).connect(mix).connect(master);
+    source.start();
+    return {
+        gain:mix.gain,
+        dispose() {
+            clearTimeout(this.retire);
+            source.stop();
+            source.disconnect();
+            band.disconnect();
+            mix.disconnect();
+        }
+    };
+}
+
 export function createSoundscape(onChange) {
     let ctx, master, noise, current, closing, enabled=false;
+    let raining=false, rain;
     const fields=new Set();
     function dispose() {
         clearTimeout(closing);
+        rain?.dispose();
+        rain=null;
         for (const layer of fields) {
             clearTimeout(layer.retire);
             layer.dispose();
@@ -166,6 +208,30 @@ export function createSoundscape(onChange) {
             enabled=false;
             onChange(false);
         }
+    }
+    // Rain spans scene crossfades. Re-entering rain during a fade reverses
+    // its envelope in place, keeping a single loop even on rapid keypresses.
+    function syncRain() {
+        if (!enabled) return;
+        if (raining) {
+            if (rain && !rain.retire) return;
+            rain ??= rainfall(ctx,noise,master);
+            clearTimeout(rain.retire);
+            rain.retire=null;
+        } else {
+            if (!rain || rain.retire) return;
+            rain.retire=setTimeout(()=>{
+                rain.dispose();
+                rain=null;
+            },850);
+        }
+        const now=ctx.currentTime;
+        hold(rain.gain,now);
+        rain.gain.linearRampToValueAtTime(raining ? 1 : 0,now+.8);
+    }
+    function setWeather(mode) {
+        raining=mode===2;
+        syncRain();
     }
     function change(name) {
         if (!enabled || name===current?.name) return;
@@ -217,6 +283,7 @@ export function createSoundscape(onChange) {
             ctx.resume().catch(()=>{if (ctx===running) dispose();});
             enabled=true;
             change(name);
+            syncRain();
             const now=ctx.currentTime, gain=master.gain;
             const level=hold(gain,now);
             gain.linearRampToValueAtTime(Math.max(.009,level),now+.08);
@@ -226,5 +293,5 @@ export function createSoundscape(onChange) {
             dispose();
         }
     }
-    return {get enabled(){return enabled;}, toggle, change, stop};
+    return {get enabled(){return enabled;}, toggle, change, setWeather, stop};
 }

@@ -1,7 +1,8 @@
-import { fern as frond } from './groundcover.js?v=109';
-import { staticPatches, groundTiles } from './surfaces.js?v=109';
-import { loadBin, loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=109';
-import { mergeGeometries, mergeVertices } from '../vendor/utils/BufferGeometryUtils.js?v=109';
+import { fern as frond } from './groundcover.js?v=110';
+import { staticPatches, groundTiles } from './surfaces.js?v=110';
+import { koiPond } from './life.js?v=110';
+import { loadBin, loadGlb, loadSurfaceTexture, registerGlbColliders, sceneAssetUrl } from './glb-assets.js?v=110';
+import { mergeGeometries, mergeVertices } from '../vendor/utils/BufferGeometryUtils.js?v=110';
 import * as T from 'three';
 
 // Frame 84. Blender's (x,y,z) becomes (4.2+1.25x, 3.4+1.25z, -4.2-1.25y).
@@ -367,7 +368,7 @@ function fitShoin(root,w,own) {
                     vec2 reach=vec2(4.2-p.x,4.2+p.z)/max(vec2(.05),vec2(sunDir.x,-sunDir.z));
                     float rayHeight=p.y+max(0.,min(reach.x,reach.y))*sunDir.y;
                     float rake=duskMix*(1.-smoothstep(5.85,6.56,rayHeight))*light;
-                    outgoingLight+=diffuseColor.rgb*vec3(1.15,.42,.095)*rake;
+                    outgoingLight+=diffuseColor.rgb*vec3(1.36,.49,.078)*rake;
                     ${paper?'outgoingLight+=diffuseColor.rgb*vec3(.62,.28,.08)*lampMix*lampMix*(.46+.54*vColor.r);':
                         'outgoingLight+=vec3(.024,.009,.003)*lampMix*vColor.r*(.45+.55*opening);'}
                     ${leaf?'outgoingLight=diffuseColor.rgb*.79;':''}
@@ -644,8 +645,8 @@ export function build(w) {
         ground,indoor,radius:40,ceiling:52,shadow:[1,4,-3,34],fog:.013,driftCount:112,warmLeaves:true,
         flightSpeed:p=>indoor(p.x,p.y,p.z)?2.55:6.4,
         light:[
-            [[3,5,-6],0xffeed4,4.28,1.95,1.09,0xffedcf,0x92bbdf,'noon'],
-            [[.86,.29,-.45],0xffa857,4.48,1.31,.99,0xf3b689,0x775e88,'dusk'],
+            [[.25,.91,-.69],0xfff3e2,4.28,1.95,1.09,0xffedcf,0x92bbdf,'noon'],
+            [[.98,.155,-.21],0xff9c4a,4.48,1.24,.99,0xffad68,0x815674,'dusk'],
             [[.54,.61,-.74],0x98baff,1.52,.87,.98,0x394978,0x151c43,'night']
         ],
         lamps:[[bounce,0,29],[lantern,0,6.4]],
@@ -816,7 +817,7 @@ function mapleGrove(w,bytes,atlas) {
                 float through=back*wrap*(.38+.62*sky);
                 vec3 fill=vec3(1.,1.04,1.12)*(.35+.85*sky+.13*height);
                 vec3 beam=sun*power*(direct*(1.04+.73*wrap)+through*.55);
-                fill*=mix(vec3(1.),vec3(1.12,.71,.46),duskMix);
+                fill*=mix(vec3(1.),vec3(1.16,.63,.34),duskMix);
                 vec3 light=fill*mix(vec3(1.),vec3(.07,.115,.28),night)+beam;
                 light+=duskMix*vec3(1.04,.39,.085)*(.23+through+direct*.46);
                 float pool=uplight(center,vec2(-.9,-8.4))+uplight(center,vec2(5.4,-9.7))
@@ -825,8 +826,8 @@ function mapleGrove(w,bytes,atlas) {
                 light+=vec3(2.1,1.03,.39)*lift*(k>=4 ? .18 : 1.);
                 float scarlet=k==0 ? 1. : 0.;
                 dye=pigments[k]*light*(.68+.5*height)*(1.+scarlet*(.18+.14*wrap));
-                highlight=light*(.009+.026*direct)+vec3(.145,.155,.17)*height*sky*(1.-night);
-                highlight*=k>=4 ? .56 : 1.;
+                highlight=light*(.009+.021*direct)+vec3(.12,.13,.15)*height*sky*(1.-night);
+                highlight*=(k>=4 ? .56 : 1.)*(1.-.41*through);
                 // Cool gaps stay visible between branches in the lacquer.
                 highlight+=night*vec3(.015,.043,.155)*(.36+sky)*(1.-.67*min(1.,lift));
                 gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -845,6 +846,10 @@ function mapleGrove(w,bytes,atlas) {
                 if(leaf.a<threshold) discard;
                 vec3 warm=mix(vec3(1.,.59,.84),vec3(.91,1.22,1.12),leaf.g);
                 vec3 color=dye*warm*leaf.r*(.29+1.34*leaf.r)+highlight*leaf.g;
+                // Roll off hot backlit facets before the lacquer and bloom
+                // passes. Scale all three channels together to retain the dye.
+                float excess=max(0.,max(color.r,max(color.g,color.b))-1.25);
+                color*=(1.25+excess/(1.+.43*excess))/(1.25+excess);
                 gl_FragColor=vec4(mix(vec3(.046,.029,.017),color,leaf.b),1.);
             }`
     });
@@ -1361,7 +1366,7 @@ function garden(w, stone, grove) {
     }));
     rockInstances(w, stones);
 
-    const animateFish = koiPond(w);
+    const animateFish = gardenPond(w);
     return t=>{
         rings.forEach((ring,i)=>{
             const phase=(t*1.22+i*.5)%1;
@@ -1452,7 +1457,7 @@ function fernInstances(w, plants) {
     staticPatches(w,group,8);
 }
 
-function koiPond(w) {
+function gardenPond(w) {
     const shape = new T.Shape();
     for (let i = 0; i < 128; i++) {
         const a = tau * i / 128, d = pondEdge(a) * 1.026;
@@ -1464,12 +1469,17 @@ function koiPond(w) {
     // Project the pond bounds onto the solid deck. Skip the reflected pass only
     // when the entire projection falls inside, leaving the veranda view live.
     const reuse=cachedView(w,.218);
-    w.mirror(new T.ShapeGeometry(shape).rotateX(-half), 7.32, -.043, .9, true, (eye, bounds) => {
+    const level=-.043;
+    const pond=w.mirror(new T.ShapeGeometry(shape).rotateX(-half), 7.32, level, .9, true, (eye, bounds) => {
         if (eye.y <= 3.35) return reuse();
         const t=(eye.y-3.35)/(eye.y-bounds.max.y);
         const hidden=p=>inHall(eye.x+t*(p.x-eye.x),eye.z+t*(p.z-eye.z));
         return (hidden(bounds.min) && hidden(bounds.max)) || reuse();
     });
+    // The reflection holds at a low viewing angle. Looking down over the
+    // parapet, transmission increases so the moving fins read against the bed.
+    pond.material.fragmentShader=pond.material.fragmentShader.replace(
+        '.72+.19*grazing','.72+.19*grazing-.23*smoothstep(.19,.77,eye.y)');
     // Keep a shallow shelf around the pond for viewing the carp.
     for(let z=-4.6;z<6.6;z+=.16) {
         if(abs(z-bridgeZ)<.65) continue;
@@ -1479,148 +1489,13 @@ function koiPond(w) {
         while(pondDistance(r,z)<.85) r+=.06;
         if(r>l) w.block((l+r)/2,z,r-l,.16,-1.2,.51);
     }
-    // Cross sections in metres, from the caudal peduncle to the snout (+Z).
-    const body = new T.BufferGeometry();
-    const spine = [
-        [-.236, .001, .002, .004], [-.222, .012, .018, .003],
-        [-.193, .016, .021, .003], [-.158, .022, .028, .002],
-        [-.112, .034, .043, .002], [-.063, .046, .057, .004],
-        [-.022, .054, .065, .006], [ .035, .061, .071, .006],
-        [ .078, .063, .070, .004], [ .115, .061, .064, .002],
-        [ .150, .056, .056, .000], [ .182, .049, .046,-.002],
-        [ .214, .038, .032,-.005], [ .239, .024, .018,-.007],
-        [ .253, .012, .009,-.009], [ .254, .001, .001,-.009],
-    ];
-    const skin=[], faces=[], sides=18;
-    spine.forEach(([z,rx,ry,cy],j)=>{
-        for (let i=0; i<sides; i++) {
-            const a=tau*i/sides;
-            skin.push(rx*sin(a),cy+ry*cos(a),z);
-            if (!j) continue;
-            const v=(j-1)*sides+i, u=(j-1)*sides+(i+1)%sides;
-            faces.push(v,v+sides,u,u,v+sides,u+sides);
-        }
-    });
-    const nose=skin.length/3;
-    skin.push(0,-.009,.2545,0,.004,-.2365);
-    for (let k=0;k<sides;k++) {
-        const next=(k+1)%sides;
-        faces.push(k,next,nose+1,nose-sides+k,nose,nose-sides+next);
-    }
-    body.setAttribute('position',new T.Float32BufferAttribute(skin,3));
-    body.setIndex(faces);
-    body.computeVertexNormals();
-
-    // A fan of translucent, ribbed rays. Each ring shares its root with the
-    // skin's travelling wave, so the forked tail flexes with the spine.
-    const fins=new T.BufferGeometry(), rays=[], tint=[], membrane=[];
-    function fan(point) {
-        const base=rays.length/3;
-        for (let j=0;j<=4;j++) for (let k=0;k<=16;k++) {
-            const r=j/4, u=k/8-1;
-            rays.push(...point(r,u));
-            tint.push(1,.58+.24*r,.31+.31*r,.81-.42*r+(k%2?0:.16));
-            if (j && k) {
-                const v=base+j*17+k;
-                membrane.push(v-18,v-17,v,v-18,v,v-1);
-            }
-        }
-    }
-    fan((r,u)=>[
-        .009*r*r*sin(4*u), .004+u*(.014+.053*r),
-        -.212-r*(.105+.067*sin(abs(u)*2.09)),
-    ]);
-    fan((r,u)=>[0,.045+.022*u+.041*r*(1-.68*u*u),-.009+.089*u-.036*r]);
-    for (const s of [-1,1]) {
-        fan((r,u)=>[
-            s*(.046+r*(.084-.029*u*u)), -.018-.014*r+.006*u*r,
-            .093+.011*u-r*(.081-.042*u),
-        ]);
-        fan((r,u)=>[s*(.026+.037*r*(1-.31*u*u)),-.036-.009*r,-.043+.009*u-r*(.064-.022*u)]);
-    }
-    fins.setAttribute('position',new T.Float32BufferAttribute(rays,3));
-    fins.setAttribute('color',new T.Float32BufferAttribute(tint,4));
-    fins.setIndex(membrane);
-    fins.computeVertexNormals();
-
-    const scales=new T.MeshStandardMaterial({roughness:.39});
-    const silk=new T.MeshLambertMaterial({
-        vertexColors:true, transparent:true, depthWrite:false, side:T.DoubleSide
-    });
-    silk.forceSinglePass=true;
-    for (const material of [scales,silk]) {
-        material.onBeforeCompile=shader=>{
-            shader.uniforms.koiTime=w.clock;
-            shader.vertexShader=`
-                uniform float koiTime;
-                varying vec4 vKoi;
-            `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
-                #include <beginnormal_vertex>
-                float fishId=float(gl_InstanceID);
-                vKoi=vec4(position,fishId);
-                float bend=max(0.,(.12-position.z)*2.);
-                float phase=koiTime*(5.+.13*fishId)+7.*fishId-3.1*bend;
-                float slope=-.146*bend*(2.*sin(phase)-3.1*bend*cos(phase));
-                objectNormal.z-=objectNormal.x*slope;
-            `).replace('#include <begin_vertex>',`
-                #include <begin_vertex>
-                transformed.x+=.073*bend*bend*sin(phase);
-                // Let the tail trail behind vertical turns, clear of the surface.
-                transformed.y-=.58*smoothstep(.14,.37,-position.z)*position.z*
-                    instanceMatrix[2].y/instanceMatrix[1].y;
-                transformed.y+=.016*smoothstep(.056,.125,abs(position.x))*sin(phase+.7);
-            `);
-            if (material===silk) return;
-            shader.fragmentShader='varying vec4 vKoi;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-                vec3 p=vKoi.xyz;
-                float seed=vKoi.w*2.19;
-                float s=p.z*42.+seed;
-                float patchField=sin(s+.66*sin(p.x*56.+seed))+.52*sin(84.*p.x+1.47*s)
-                    +.27*sin(115.*p.y+2.3*s)+.14*cos(199.*p.x-4.*s);
-                float beni=smoothstep(-.17,.18,patchField+.27*mod(vKoi.w,2.));
-                vec3 red=mix(vec3(.85,.042,.009),vec3(1.,.26,.026),.5+.5*cos(seed));
-                vec3 skinTone=mix(vec3(.98,.90,.73),red,beni);
-                float ink=smoothstep(.78,1.08,cos(s*1.78+seed)+.34*sin(p.x*95.))*
-                    step(3.,vKoi.w)*smoothstep(.03,.06,.195-p.z);
-                skinTone=mix(skinTone,vec3(.034,.028,.025),ink);
-                float scaleSheen=cos(356.*p.z+1.5*sin(238.*p.x));
-                skinTone*=.86+.13*smoothstep(-.06,.06,p.y)+.045*scaleSheen;
-                float eye=length(vec2(p.z-.182,p.y-.021));
-                skinTone=mix(skinTone,vec3(.87,.54,.12),1.-smoothstep(.009,.012,eye));
-                skinTone=mix(skinTone,vec3(.008),1.-smoothstep(.006,.008,eye));
-                diffuseColor.rgb=skinTone;
-            `);
-        };
-    }
-    const carp=new T.InstancedMesh(body,scales,6), fans=new T.InstancedMesh(fins,silk,6);
-    carp.name='carp';
-    fans.name='fins';
-    // Blend submerged membranes before the transparent, depth-writing pond.
-    fans.renderOrder=-1;
-    for (const mesh of [carp,fans]) {
-        mesh.boundingSphere=new T.Sphere(new T.Vector3(7.32,-.271,.9),4.5);
-        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-        w.scene.add(mesh);
-    }
-    const pose=new T.Object3D(), sizes=Array.from({length:6},()=>.69+.46*w.rng());
-    return t=>{
-        for (let i=0;i<6;i++) {
-            // Stagger the turns at the ends of the pond. Independent lap
-            // speeds let the shoal overtake at the same point on both banks.
-            const sway=t*.31+i, speed=.179+.0186*cos(sway);
-            const a=t*.179+i*tau/6+.06*sin(sway), radius=.48+i*.061;
-            const z=.9+3.34*cos(a);
-            pose.position.set(7.32+bend(z)+radius*sin(a),-.3+.058*sin(t+i),z);
-            const vz=-3.34*sin(a)*speed, vy=.058*cos(t+i);
-            const vx=radius*cos(a)*speed+vz*(bend(z+.01)-bend(z-.01))*50;
-            pose.rotation.set(-Math.atan2(vy,hypot(vx,vz)),Math.atan2(vx,vz),0,'YXZ');
-            pose.scale.setScalar(sizes[i]);
-            pose.updateMatrix();
-            carp.setMatrixAt(i,pose.matrix);
-            fans.setMatrixAt(i,pose.matrix);
-        }
-        carp.instanceMatrix.needsUpdate=fans.instanceMatrix.needsUpdate=true;
-    };
+    // Follow the surveyed bend under the arch, tightening both turns
+    // before the shallow, rock-lined ends of the pool.
+    const stations=[-2.21,-1.36,-.28,.98,2.15,3.48].map(z=>[z,.39+.085*w.rng()]);
+    const point=(z,offset=0)=>[7.32+bend(z)+offset,z];
+    const points=[point(-2.81),...stations.map(([z,r])=>point(z,r)),point(4.03),
+        ...stations.reverse().map(([z,r])=>point(z,-r))];
+    return koiPond(w,{y:level,loops:[{points,count:6,speed:.31}],scale:1});
 }
 
 function enclosure(w,wood,stone,tile) {

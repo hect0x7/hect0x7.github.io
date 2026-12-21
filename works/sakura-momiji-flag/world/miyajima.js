@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {shrine,world,quay,gateCentre,galleries,hillside} from './itsukushima.js?v=109';
+import {shrine,world,quay,gateCentre,galleries,hillside} from './itsukushima.js?v=110';
+import {soaringFlock,toroNagashi} from './life.js?v=110';
 
 function afterglow(w) {
     w.dome.fragmentShader=`
@@ -141,11 +142,25 @@ export function build(w) {
     hillside(w);
     const {updateGallery,...paths}=galleries(w);
     const shoreline=shrine(w);
+    const [x,y,z]=world(3,21,-36);
+    const gulls=soaringFlock(w,{x,y,z,rx:22,rz:14,count:5,scale:1.06});
+    // Follow the ebb outside the foreshore rocks and the landing steps.
+    // The two currents fan apart before passing the end of the quay.
+    const channel=knots=>knots.map(([u,d])=>{
+        const [x,,z]=quay(u,0,d);
+        return [x,z];
+    });
+    const lanterns=toroNagashi(w,{y:0,scale:1,lanes:[
+        {points:channel([[51,-7.8],[38,-5.6],[26,-6.9],[16,-5.5],[5,-7.2],[-9,-9.1]]),count:10,speed:.13},
+        {points:channel([[42,-14.6],[30,-12.3],[17,-14.2],[6,-13.3],[-14,-20.1]]),count:7,speed:.18}
+    ]});
     return {
         ...paths,
         update(time,camera) {
             updateGallery(camera);
             shoreline.update(time,camera);
+            gulls(time);
+            lanterns(time);
         },
         views:[
             {eye:[48,2.8404,63],at:world(.061,6.19,0),fov:32.065,portraitLift:27,portraitYaw:-.14},
