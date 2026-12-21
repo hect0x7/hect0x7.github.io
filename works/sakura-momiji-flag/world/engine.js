@@ -13,7 +13,7 @@ export const scenes = {
     funakawa:       { load:()=>loadModule('./funakawa.js?v=110'), near:.08, far:5000, seed:5141, spring:true },
     sumaura:        { load:()=>loadModule('./sumaura.js?v=110'), near:.09, far:5600, seed:6056, spring:true },
     yoshino:        { load:()=>loadModule('./yoshino.js?v=110'), near:.08, far:2600, seed:33671, spring:true },
-    chidorigafuchi: { load:()=>loadModule('./chidorigafuchi.js?v=110'), near:.085, far:2800, seed:2487, spring:true },
+    chidorigafuchi: { load:()=>loadModule('./chidorigafuchi.js?v=111'), near:.085, far:2800, seed:2487, spring:true },
     daigoji:        { load:()=>loadModule('./daigoji.js?v=110'), near:.065, far:1800, seed:3883, spring:true },
     kawaguchi: { load:()=>loadModule('./kawaguchi.js?v=110'), near:.09,  far:5600, seed:9262 },
     kiyomizu:  { load:()=>loadModule('./kiyomizu.js?v=110'),near:.065,far:4500,seed:1013, scaleStep:8 },

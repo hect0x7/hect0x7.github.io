@@ -98,50 +98,44 @@ function moat(w,boats) {
             water+=duskMix*vec3(.23,.119,.015)*pow(max(0.,dot(-eye.xz,sunDir.xz)),8.)*
                 smoothstep(.012,.32,flecks);
 
-            // Long, shallow wave fronts in the sheltered northern basin.
-            // Sample along the reflected column, widening the filter as
-            // we leave the shore. The same kernel follows a moving eye.
-            float basin=(1.-smoothstep(-17.,3.,p.y))*evening*(1.-smoothstep(12.,37.,cameraPosition.y));
+            // Gentle wave-softened reflection in the sheltered northern basin.
+            // Physically scale vertical spread with grazing incidence so elevated
+            // or downward views stay crisp with zero smeared ghost streaks.
+            float steepFade=smoothstep(.46,.14,eye.y);
+            float basin=(1.-smoothstep(-17.,3.,p.y))*evening*(1.-smoothstep(10.,20.,cameraPosition.y))*steepFade;
             if(basin>0.){
                 float span=1.-smoothstep(24.,112.,range);
+                float graze=pow(1.-clamp(eye.y,0.,1.),2.4);
                 float swell=swash*.54+ripple*.28+folds*.18;
                 float fine=1.-smoothstep(.045,.36,fwidth(p.y));
-                vec2 tilt=vec2(chop*.73+l*.42+r*.24,eddy.x*.8+chop+swell*.21*fine);
-                vec2 center=st+edge*tilt*vec2(.004,.015);
-                float lod=max(.7,log2(1./(texel.y*148.)));
+                vec2 tilt=vec2(chop*.55+l*.34+r*.2,eddy.x*.55+chop*.75+swell*.26*fine);
+                vec2 center=st+edge*tilt*vec2(.0035,.011);
+                float lod=max(0.,log2(1./(texel.y*320.)));
                 vec3 silk=vec3(0.);
-                float spread=.054+.087*span;
-                for(int i=-5;i<=5;i++){
-                    float k=float(i)/5.;
-                    float weight=1.-.74*k*k;
-                    vec2 tap=center+vec2(0.,k*spread+.064*(1.-span));
-                    vec3 sampleLight=textureLod(reflection,tap,lod+1.49*abs(k)).rgb;
+                float spread=(.009+.018*span)*graze;
+                for(int i=-3;i<=3;i++){
+                    float k=float(i)/3.;
+                    float weight=1.-.68*k*k;
+                    vec2 tap=center+vec2(0.,k*spread);
+                    vec3 sampleLight=textureLod(reflection,tap,lod+.55*abs(k)).rgb;
                     silk+=weight*min(sampleLight,vec3(2.2,2.1,2.2));
                 }
-                silk*=1./7.744;
-                vec3 haze=textureLod(reflection,center,lod+2.25).rgb;
-                vec3 core=textureLod(reflection,center,lod-1.37).rgb;
-                vec3 sheen=.81*silk+.15*min(haze,vec3(2.))+.04*min(core,vec3(2.));
-                // Thin bands of reflected light follow a constant bearing
-                // to the far bank. Keep just a trace of transverse ripple.
+                silk*=1./5.1;
+                vec3 core=textureLod(reflection,center,max(0.,lod-.5)).rgb;
+                vec3 sheen=.68*silk+.32*min(core,vec3(2.2));
                 vec2 ray=normalize(eye.xz+vec2(.00001));
-                float strand=ray.x*299.+ray.y*187.+tilt.x*.24;
-                float streak=.49*sin(strand)+.32*sin(strand*2.24)+.27*sin(strand*.39);
-                streak+=2.9*(texture2D(surface,ray*.91+.004*tilt.x,-.3).g-.5);
                 float rose=smoothstep(.035,.3,sheen.r-sheen.g);
-                sheen*=mix(vec3(.75,.665,.715),vec3(.66,.55,.52),rose);
-                sheen*=1.+.14*streak+.087*chop+.053*l+.065*swell*fine;
-                sheen+=vec3(.015,.018,.025);
-                // At grazing incidence the lit windows are smaller than a
-                // mirror texel. Broaden the contribution of the high floors
-                // around the reflected bearing to the Kudanshita office.
+                sheen*=mix(vec3(.82,.77,.81),vec3(.78,.68,.65),rose);
+                sheen*=1.+.075*chop+.045*l+.065*swell*fine;
+                sheen+=vec3(.012,.015,.022);
+                // Subtle distant office window sheen only near grazing incidence.
                 vec3 tower=vec3(9.67,42.,-309.)-cameraPosition*vec3(1.,-1.,1.);
                 vec2 toward=normalize(tower.xz);
                 float bay=dot(ray,vec2(toward.y,-toward.x))+.0016*tilt.x;
-                float glass=1.-smoothstep(.006,.034,abs(bay));
+                float glass=1.-smoothstep(.006,.032,abs(bay));
                 float offset=eye.y-tower.y/length(tower);
-                float windowLight=exp(-abs(offset)*19.)*glass*step(dot(ray,toward),0.);
-                sheen+=vec3(.296,.151,.041)*windowLight*(.72+.13*sin(1720.*bay)+.17*streak);
+                float windowLight=exp(-abs(offset)*22.)*glass*step(dot(ray,toward),0.)*graze;
+                sheen+=vec3(.24,.125,.035)*windowLight*(.76+.14*sin(1720.*bay));
                 // Close to the drifting boats, the hull and its occupants
                 // occlude the long reflection of the opposite shore.
                 float focus=0.;
@@ -153,16 +147,16 @@ function moat(w,boats) {
                     focus=max(focus,(1.-smoothstep(1.,1.84,across))*
                         (1.-smoothstep(.08,1.,along/reach))*smoothstep(-.87,0.,along));
                 }
-                vec3 contact=textureLod(reflection,st+tilt*vec2(.003,.009),max(0.,lod-1.76)).rgb;
-                sheen=mix(sheen,min(sheen,contact*.83+vec3(.009,.007,.009)),.85*focus);
+                vec3 contact=textureLod(reflection,st+tilt*vec2(.0025,.007),0.).rgb;
+                sheen=mix(sheen,min(sheen,contact*.86+vec3(.008,.007,.009)),.85*focus);
                 // Reflections of the warm cabin light between the struts.
                 vec2 cabin=moorings[2].xz-p;
                 float distanceToBow=dot(-cabin,ray);
                 float rail=dot(cabin,vec2(ray.y,-ray.x))+.041*swell;
                 float post=abs(abs(rail)-.83);
                 float stripe=.77*exp(-post*15.)+1.21*exp(-abs(rail+.18)*11.);
-                sheen+=vec3(1.41,.76,.31)*stripe*smoothstep(.9,2.1,distanceToBow)
-                    *exp(-.27*abs(distanceToBow-2.4))*(1.+.24*swell);
+                sheen+=vec3(1.15,.62,.25)*stripe*smoothstep(.9,2.1,distanceToBow)
+                    *exp(-.27*abs(distanceToBow-2.4))*(1.+.24*swell)*graze;
                 water=mix(water,sheen,basin);
             }
         `).replace('gl_FragColor=vec4(water,1.);',`

@@ -795,7 +795,7 @@ function syncStory(open) {
     document.dispatchEvent(new CustomEvent('world-visibility',{detail:{open,panel}}));
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-const engine=()=>loadModule('./engine.js?v=110');
+const engine=()=>loadModule('./engine.js?v=111');
 const prefetch=()=>engine().catch(()=>{});
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 const finished=animations=>Promise.allSettled(animations.map(a=>a.finished));
