@@ -16,7 +16,10 @@
 
   function album(fs, path) {
     const images = mock.getDirectImageEntries(fs, path).map(entry => entry.path);
-    return {path, title: mock.baseName(path) || path, images};
+    const title = mock.baseName(path) || path;
+    const rawMeta = mock.readDirMetadata ? mock.readDirMetadata(fs, path) : null;
+    const summary = (rawMeta && mock.summarizeMetadata) ? mock.summarizeMetadata(rawMeta, title, images.length) : null;
+    return {path, title, images, meta: summary};
   }
 
   function sourceBook(fs, source) {
@@ -42,7 +45,15 @@
       ? shuffle(candidates.filter(n => !previous.has(n))).concat(shuffle(candidates.filter(n => previous.has(n))))
       : [1, ...shuffle(candidates.slice(1))];
     const previews = pages.slice(0, 4).sort((a, b) => a - b).map(page => ({page, path: images[page - 1]}));
-    return {title, path, count: images.length, cover: images[0], previews};
+    const result = {title, path, count: images.length, cover: images[0], previews};
+    if (book.meta) {
+      result.display_title = book.meta.display_title || title;
+      if (book.meta.album_id) result.album_id = book.meta.album_id;
+      if (book.meta.authors && book.meta.authors.length) result.authors = book.meta.authors;
+      if (book.meta.tags && book.meta.tags.length) result.tags = book.meta.tags;
+      result.meta = book.meta;
+    }
+    return result;
   }
 
   function blindbox(fs, query) {

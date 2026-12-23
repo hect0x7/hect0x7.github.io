@@ -524,6 +524,495 @@
     return { hasImages: false, firstImg: '' };
   }
 
+  /* ---- Comic Metadata Parsing, Summarization & Mock Backfill ---- */
+  var METADATA_PRIORITY = ['meta_jm.yml', 'meta_jm.yaml', 'meta_jm.json', 'comicinfo.xml', 'metadata.opf'];
+  var METADATA_FILENAME_TO_FMT = {
+    'meta_jm.yml': 'yaml',
+    'meta_jm.yaml': 'yaml',
+    'meta_jm.json': 'json',
+    'comicinfo.xml': 'comicinfo',
+    'metadata.opf': 'opf'
+  };
+
+  function isMetadataFilename(name) {
+    var clean = String(name || '').trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(METADATA_FILENAME_TO_FMT, clean);
+  }
+
+  function inferJmIdFromDirname(name) {
+    var text = String(name || '').trim();
+    if (!text) return '';
+    var m = /(?:^|[\s_\-\[\(【])jm[\s_\-]?(\d{4,10})(?:$|[\s_\-\]\)】\D])/i.exec(text);
+    if (m) return m[1];
+    m = /[\[\(【]\s*(\d{5,9})\s*[\]\)】]/.exec(text);
+    if (m) return m[1];
+    m = /^(\d{5,9})(?:$|[\s_\-\.\]])/.exec(text);
+    if (m) return m[1];
+    return '';
+  }
+
+  function cleanYamlScalar(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s || s === 'null' || s === '~') return '';
+    if ((s.charAt(0) === "'" && s.charAt(s.length - 1) === "'") ||
+        (s.charAt(0) === '"' && s.charAt(s.length - 1) === '"')) {
+      return s.slice(1, -1).replace(/\\"/g, '"').replace(/''/g, "'");
+    }
+    return s;
+  }
+
+  function parseYamlMeta(text) {
+    var result = { stats: {}, photo: {}, episodes: [] };
+    var lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    var section = '';
+    var currentEp = null;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (!line.trim() || line.trim().charAt(0) === '#') continue;
+      var indent = line.match(/^(\s*)/)[1].length;
+      var trimmed = line.trim();
+      if (indent === 0) {
+        currentEp = null;
+        var sep = trimmed.indexOf(':');
+        if (sep === -1) continue;
+        var key = trimmed.slice(0, sep).trim();
+        var val = trimmed.slice(sep + 1).trim();
+        if (!val) {
+          section = key;
+          if (key === 'authors' || key === 'tags' || key === 'works' || key === 'actors') {
+            result[key] = [];
+          } else if (key === 'episodes') {
+            result.episodes = [];
+          } else if (key === 'stats' || key === 'photo') {
+            result[key] = {};
+          }
+        } else {
+          section = '';
+          result[key] = cleanYamlScalar(val);
+        }
+        continue;
+      }
+      if (section === 'authors' || section === 'tags' || section === 'works' || section === 'actors') {
+        if (trimmed.indexOf('- ') === 0) {
+          var item = cleanYamlScalar(trimmed.slice(2));
+          if (item) result[section].push(item);
+        }
+      } else if (section === 'stats' || section === 'photo') {
+        var subSep = trimmed.indexOf(':');
+        if (subSep !== -1) {
+          var subKey = trimmed.slice(0, subSep).trim();
+          var subVal = cleanYamlScalar(trimmed.slice(subSep + 1));
+          result[section][subKey] = subVal;
+        }
+      } else if (section === 'episodes') {
+        if (trimmed.indexOf('- ') === 0) {
+          currentEp = {};
+          result.episodes.push(currentEp);
+          var rest = trimmed.slice(2).trim();
+          var epSep = rest.indexOf(':');
+          if (epSep !== -1) {
+            currentEp[rest.slice(0, epSep).trim()] = cleanYamlScalar(rest.slice(epSep + 1));
+          }
+        } else if (currentEp) {
+          var epSep2 = trimmed.indexOf(':');
+          if (epSep2 !== -1) {
+            currentEp[trimmed.slice(0, epSep2).trim()] = cleanYamlScalar(trimmed.slice(epSep2 + 1));
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  function splitCsvList(str) {
+    return String(str || '').split(/[,，;；]/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function uniqueStrings(arr) {
+    var seen = {};
+    var out = [];
+    (arr || []).forEach(function (v) {
+      var s = String(v == null ? '' : v).trim();
+      if (!s || seen[s]) return;
+      seen[s] = true;
+      out.push(s);
+    });
+    return out;
+  }
+
+  function parseXmlTagTexts(xmlText, localTag) {
+    var out = [];
+    if (typeof DOMParser !== 'undefined') {
+      try {
+        var doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+        if (doc && !doc.querySelector('parsererror')) {
+          var all = doc.getElementsByTagName('*');
+          var target = localTag.toLowerCase();
+          for (var i = 0; i < all.length; i++) {
+            var ln = (all[i].localName || all[i].nodeName || '').toLowerCase();
+            if (ln === target || ln.endsWith(':' + target)) {
+              var txt = (all[i].textContent || '').trim();
+              if (txt) out.push(txt);
+            }
+          }
+          return out;
+        }
+      } catch (e) {}
+    }
+    var re = new RegExp('<(?:[a-z0-9_-]+:)?' + localTag + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-z0-9_-]+:)?' + localTag + '>', 'gi');
+    var m;
+    while ((m = re.exec(xmlText)) !== null) {
+      var v = String(m[1] || '').replace(/<[^>]+>/g, '').trim();
+      if (v) out.push(v);
+    }
+    return out;
+  }
+
+  function normalizeParsedMeta(raw, fmt, filename) {
+    var obj = raw && typeof raw === 'object' ? raw : {};
+    var albumId = String(obj.album_id || '').trim().replace(/^jm/i, '');
+    var rawStats = obj.stats && typeof obj.stats === 'object' ? obj.stats : {};
+    var commentCount = parseInt(rawStats.comment_count, 10);
+    var rawPhoto = obj.photo && typeof obj.photo === 'object' ? obj.photo : {};
+    var photo = {
+      photo_id: String(rawPhoto.photo_id || '').trim().replace(/^jm/i, ''),
+      index: parseInt(rawPhoto.index, 10) || 0,
+      title: String(rawPhoto.title || '').trim(),
+      page_count: parseInt(rawPhoto.page_count, 10) || 0
+    };
+    var episodes = Array.isArray(obj.episodes) ? obj.episodes.map(function (ep, idx) {
+      return {
+        photo_id: String((ep && ep.photo_id) || '').trim().replace(/^jm/i, ''),
+        index: parseInt(ep && ep.index, 10) || (idx + 1),
+        title: String((ep && ep.title) || '').trim(),
+        downloaded: Boolean(ep && ep.downloaded),
+        local_path: String((ep && ep.local_path) || '')
+      };
+    }) : [];
+    var pageCount = parseInt(obj.page_count, 10) || 0;
+    var episodeCount = Math.max(episodes.length, parseInt(obj.episode_count, 10) || 0);
+    var source = String(obj.source || (fmt === 'comicinfo' ? 'comicinfo' : (fmt === 'opf' ? 'calibre' : (albumId ? 'jmcomic' : fmt)))).trim();
+    var sourceUrl = String(obj.source_url || (albumId ? ('https://18comic.vip/album/' + albumId + '/') : '')).trim();
+    return {
+      album_id: albumId,
+      name: String(obj.name || obj.title || '').trim(),
+      authors: uniqueStrings(Array.isArray(obj.authors) ? obj.authors : splitCsvList(obj.authors)),
+      tags: uniqueStrings(Array.isArray(obj.tags) ? obj.tags : splitCsvList(obj.tags)),
+      works: uniqueStrings(Array.isArray(obj.works) ? obj.works : splitCsvList(obj.works)),
+      actors: uniqueStrings(Array.isArray(obj.actors) ? obj.actors : splitCsvList(obj.actors)),
+      description: String(obj.description || '').trim(),
+      page_count: pageCount,
+      episode_count: episodeCount,
+      pub_date: String(obj.pub_date || '').trim(),
+      update_date: String(obj.update_date || '').trim(),
+      stats: {
+        likes: String(rawStats.likes || '').trim(),
+        views: String(rawStats.views || '').trim(),
+        comment_count: isNaN(commentCount) ? 0 : commentCount
+      },
+      source: source,
+      source_url: sourceUrl,
+      format: fmt,
+      filename: filename,
+      photo: photo,
+      episodes: episodes
+    };
+  }
+
+  function parseMetadataContent(content, fmt, filename) {
+    if (typeof content !== 'string' || !content.trim()) return null;
+    if (fmt === 'yaml') {
+      return normalizeParsedMeta(parseYamlMeta(content), 'yaml', filename);
+    }
+    if (fmt === 'json') {
+      try {
+        return normalizeParsedMeta(JSON.parse(content), 'json', filename);
+      } catch (e) {
+        return null;
+      }
+    }
+    if (fmt === 'comicinfo') {
+      var title = (parseXmlTagTexts(content, 'Title')[0] || parseXmlTagTexts(content, 'Series')[0] || '').trim();
+      var series = parseXmlTagTexts(content, 'Series');
+      var authors = uniqueStrings(
+        splitCsvList(parseXmlTagTexts(content, 'Writer').join(','))
+          .concat(splitCsvList(parseXmlTagTexts(content, 'Penciller').join(',')))
+      );
+      var tags = uniqueStrings(
+        splitCsvList(parseXmlTagTexts(content, 'Tags').join(','))
+          .concat(splitCsvList(parseXmlTagTexts(content, 'Genre').join(',')))
+      );
+      var summary = (parseXmlTagTexts(content, 'Summary')[0] || '').trim();
+      var pageCount = parseInt(parseXmlTagTexts(content, 'PageCount')[0] || '0', 10) || 0;
+      var year = parseXmlTagTexts(content, 'Year')[0] || '';
+      var month = parseXmlTagTexts(content, 'Month')[0] || '';
+      var day = parseXmlTagTexts(content, 'Day')[0] || '';
+      var pubDate = year ? (year + (month ? '-' + pad2(parseInt(month, 10) || 1) : '') + (day ? '-' + pad2(parseInt(day, 10) || 1) : '')) : '';
+      return normalizeParsedMeta({
+        name: title,
+        authors: authors,
+        tags: tags,
+        works: series.filter(function (s) { return s && s !== title; }),
+        description: summary,
+        page_count: pageCount,
+        pub_date: pubDate,
+        source: 'comicinfo'
+      }, 'comicinfo', filename);
+    }
+    if (fmt === 'opf') {
+      var opfTitle = (parseXmlTagTexts(content, 'title')[0] || '').trim();
+      var creators = uniqueStrings(parseXmlTagTexts(content, 'creator'));
+      var subjects = uniqueStrings(parseXmlTagTexts(content, 'subject'));
+      var desc = (parseXmlTagTexts(content, 'description')[0] || '').trim();
+      var opfDate = (parseXmlTagTexts(content, 'date')[0] || '').slice(0, 10);
+      return normalizeParsedMeta({
+        name: opfTitle,
+        authors: creators,
+        tags: subjects,
+        description: desc,
+        pub_date: opfDate,
+        source: 'calibre'
+      }, 'opf', filename);
+    }
+    return null;
+  }
+
+  function findDirMetadataNode(vfs, dirPath) {
+    var children = getDirectChildren(vfs, dirPath);
+    var byLower = {};
+    children.forEach(function (entry) {
+      if (entry.node && entry.node.type === 'file') {
+        byLower[String(entry.node.name || '').toLowerCase()] = entry;
+      }
+    });
+    for (var i = 0; i < METADATA_PRIORITY.length; i++) {
+      var hit = byLower[METADATA_PRIORITY[i]];
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function readDirMetadata(vfs, dirPath) {
+    var norm = normalizePath(dirPath);
+    var entry = findDirMetadataNode(vfs, norm);
+    if (!entry || !entry.node) return null;
+    var fname = entry.node.name;
+    var fmt = METADATA_FILENAME_TO_FMT[fname.toLowerCase()] || '';
+    if (!fmt) return null;
+    var meta = parseMetadataContent(entry.node.content || '', fmt, fname);
+    if (!meta) return null;
+    if (meta.episodes && meta.episodes.length) {
+      var curPhotoId = meta.photo && meta.photo.photo_id ? String(meta.photo.photo_id) : '';
+      var curIndex = (meta.photo && meta.photo.index) ? Number(meta.photo.index) : 1;
+      meta.episodes = meta.episodes.map(function (ep) {
+        var isCur = (curPhotoId && String(ep.photo_id) === curPhotoId) || (!curPhotoId && Number(ep.index) === curIndex);
+        if (isCur) {
+          return Object.assign({}, ep, { downloaded: true, local_path: norm });
+        }
+        return ep;
+      });
+    }
+    return meta;
+  }
+
+  function formatMetaStatsLabel(meta, localImageCount) {
+    if (!meta) return '';
+    var parts = [];
+    var episodes = meta.episodes || [];
+    var photo = meta.photo && typeof meta.photo === 'object' ? meta.photo : {};
+    var albumPageCount = Number(meta.page_count) || 0;
+    var photoPageCount = Number(photo.page_count) || 0;
+    var episodeCount = Math.max(episodes.length, Number(meta.episode_count) || 0);
+    var photoIndex = Number(photo.index) || 0;
+    var localCount = Number(localImageCount) || 0;
+    var displayPages = (episodeCount > 1 && photoPageCount > 0) ? photoPageCount : albumPageCount;
+    if (episodeCount > 1 && photoIndex >= 1) parts.push('第' + photoIndex + '话');
+    if (displayPages > 0) {
+      if (localCount > 0 && localCount !== displayPages) parts.push(localCount + '张 / ' + displayPages + 'P');
+      else parts.push(displayPages + 'P');
+    } else if (localCount > 0) {
+      parts.push(localCount + '张');
+    }
+    if (episodeCount > 1 && photoIndex < 1) parts.push(episodeCount + '话');
+    return parts.join(' · ');
+  }
+
+  function summarizeMetadata(meta, dirname, localImageCount) {
+    if (!meta) return null;
+    var photo = meta.photo && typeof meta.photo === 'object' ? meta.photo : {};
+    var episodes = meta.episodes || [];
+    var episodeCount = Math.max(episodes.length, Number(meta.episode_count) || 0);
+    var albumPageCount = Number(meta.page_count) || 0;
+    var photoPageCount = Number(photo.page_count) || 0;
+    var displayPages = (episodeCount > 1 && photoPageCount > 0) ? photoPageCount : albumPageCount;
+    var localCount = Number(localImageCount) || 0;
+    var fmt = meta.format || '';
+    var albumId = meta.album_id || '';
+    var source = meta.source || '';
+    var isJmSource = Boolean(albumId) || fmt === 'yaml' || fmt === 'json' || source === 'jmcomic';
+    var fmtShortMap = { yaml: 'YAML', json: 'JSON', comicinfo: 'XML', opf: 'OPF' };
+    var fmtShort = fmtShortMap[fmt] || 'META';
+    var stampLabel = isJmSource ? 'JM' : fmtShort;
+    var formatBadge = (isJmSource && fmt && fmt !== 'yaml') ? fmtShort : '';
+    var displayTitle = meta.name || dirname || '';
+    return {
+      album_id: albumId,
+      photo_id: photo.photo_id || '',
+      photo_index: Number(photo.index) || 0,
+      photo_title: photo.title || '',
+      episode_count: episodeCount,
+      name: meta.name || '',
+      display_title: displayTitle,
+      stats_label: formatMetaStatsLabel(meta, localCount),
+      authors: Array.isArray(meta.authors) ? meta.authors.slice() : [],
+      tags: Array.isArray(meta.tags) ? meta.tags.slice() : [],
+      works: Array.isArray(meta.works) ? meta.works.slice() : [],
+      page_count: albumPageCount,
+      display_page_count: displayPages,
+      local_image_count: localCount,
+      format: fmt,
+      filename: meta.filename || '',
+      is_jm_source: isJmSource,
+      stamp_label: stampLabel,
+      format_badge: formatBadge,
+      source_url: meta.source_url || ''
+    };
+  }
+
+  function getDirChapterInfo(vfs, dirPath, hasDirectImages) {
+    if (hasDirectImages) return { chapterCount: 0, firstReadablePath: '', coverThumb: '' };
+    var childDirs = getDirectChildren(vfs, dirPath)
+      .filter(function (entry) { return entry.node && entry.node.type === 'dir'; })
+      .sort(function (a, b) { return naturalCompare(a.node.name, b.node.name); });
+    var readableDirs = [];
+    var coverThumb = '';
+    childDirs.forEach(function (entry) {
+      var imgs = getDirectImageEntries(vfs, entry.path);
+      if (imgs.length > 0) {
+        readableDirs.push(entry.path);
+        if (!coverThumb) coverThumb = buildThumbUrl(imgs[0].path, imgs[0].node);
+      }
+    });
+    return {
+      chapterCount: readableDirs.length,
+      firstReadablePath: readableDirs[0] || '',
+      coverThumb: coverThumb
+    };
+  }
+
+  function buildMockBackfillYaml(jmId, dirName, pageCount) {
+    var cleanId = String(jmId || '').trim().replace(/^jm/i, '');
+    var presets = {
+      '422866': {
+        name: '海风信笺 · 演示补全典藏版',
+        authors: ['蓝鲸工房'],
+        works: ['海岸巡礼'],
+        tags: ['全彩', '治愈', '日常', '在线补全示例'],
+        description: '由在线演示 Mock 补全接口实时生成的 meta_jm.yml 示例，刷新后即可在书架筛选作者、标签与 JM 编号。',
+        likes: '2.6K',
+        views: '34.8K',
+        comment_count: 68
+      }
+    };
+    var preset = presets[cleanId] || {
+      name: String(dirName || '').replace(/^\[?jm\d+\]?\s*/i, '').trim() || ('JM' + cleanId + ' 演示作品'),
+      authors: ['示例画师'],
+      works: ['在线演示库'],
+      tags: ['全彩', '单行本', '演示补全'],
+      description: '通过在线演示补全接口为 JM' + cleanId + ' 生成的模拟漫画元数据文件。',
+      likes: '860',
+      views: '12.3K',
+      comment_count: 19
+    };
+    var pages = Math.max(1, Number(pageCount) || 4);
+    var today = nowTimestamp().slice(0, 10);
+    var lines = [
+      'schema_version: 1',
+      'source: jmcomic',
+      "album_id: '" + cleanId + "'",
+      'name: ' + preset.name,
+      'authors:'
+    ];
+    preset.authors.forEach(function (a) { lines.push('  - ' + a); });
+    lines.push('works:');
+    preset.works.forEach(function (w) { lines.push('  - ' + w); });
+    lines.push('tags:');
+    preset.tags.forEach(function (t) { lines.push('  - ' + t); });
+    lines.push('page_count: ' + pages);
+    lines.push("pub_date: '" + today + "'");
+    lines.push("update_date: '" + today + "'");
+    lines.push('stats:');
+    lines.push("  likes: '" + preset.likes + "'");
+    lines.push("  views: '" + preset.views + "'");
+    lines.push('  comment_count: ' + preset.comment_count);
+    lines.push('description: ' + preset.description);
+    lines.push('photo:');
+    lines.push("  photo_id: '" + cleanId + "'");
+    lines.push('  index: 1');
+    lines.push('  title: 全一话');
+    lines.push('  page_count: ' + pages);
+    lines.push('episodes:');
+    lines.push("  - photo_id: '" + cleanId + "'");
+    lines.push('    index: 1');
+    lines.push('    title: 全一话');
+    return lines.join('\n') + '\n';
+  }
+
+  function discoverComicDirsInVfs(vfs, rootDir, recursive) {
+    var absRoot = normalizePath(rootDir);
+    var prefix = absRoot === '/' ? '/' : absRoot + '/';
+    var dirs = [];
+    Object.keys(vfs.nodes).sort().forEach(function (p) {
+      var n = vfs.nodes[p];
+      if (!n || n.type !== 'dir') return;
+      if (p !== absRoot) {
+        if (!p.startsWith(prefix)) return;
+        if (!recursive && p.slice(prefix.length).indexOf('/') !== -1) return;
+      }
+      if (getDirectImageEntries(vfs, p).length > 0) dirs.push(p);
+    });
+    return dirs;
+  }
+
+  function backfillSingleDirInVfs(vfs, dirPath, jmIdInput, overwrite) {
+    var absDir = normalizePath(dirPath);
+    var dirNode = vfs.nodes[absDir];
+    if (!dirNode || dirNode.type !== 'dir') return { error: '目录不存在', status: 404 };
+    var resolvedId = String(jmIdInput || '').trim().replace(/^jm/i, '') || inferJmIdFromDirname(baseName(absDir));
+    if (!resolvedId || !/^\d+$/.test(resolvedId)) {
+      return { error: '无法从目录名识别 JM 编号，请手动输入纯数字 JM ID', status: 400 };
+    }
+    var existingMetaNode = findDirMetadataNode(vfs, absDir);
+    if (existingMetaNode && !overwrite) {
+      return { error: '该目录已存在漫画信息文件', status: 400 };
+    }
+    var imgCount = getDirectImageEntries(vfs, absDir).length;
+    var yamlText = buildMockBackfillYaml(resolvedId, baseName(absDir), imgCount);
+    var filePath = joinPath(absDir, 'meta_jm.yml');
+    var ts = nowTimestamp();
+    vfs.nodes[filePath] = {
+      type: 'file',
+      name: 'meta_jm.yml',
+      size: yamlText.length,
+      ctime: ts,
+      mtime: ts,
+      content: yamlText
+    };
+    saveVfs(vfs);
+    var meta = readDirMetadata(vfs, absDir);
+    return {
+      status: 200,
+      body: {
+        status: 'ok',
+        path: absDir,
+        jm_id: resolvedId,
+        written: [filePath],
+        metadata: meta,
+        summary: summarizeMetadata(meta, baseName(absDir), imgCount)
+      }
+    };
+  }
+
   function buildFileItem(vfs, vpath, node) {
     var manageQuoted = encodeURIComponent(vpath);
     if (node.type === 'link') {
@@ -545,7 +1034,13 @@
           link_path: vpath,
           target_path: linkInfo.targetPath,
           jm_view: false,
-          first_img_url: ''
+          first_img_url: '',
+          meta: null,
+          inferred_jm_id: '',
+          local_image_count: 0,
+          chapter_count: 0,
+          first_readable_path: '',
+          cover_thumb: ''
         };
       }
       var tPath = linkInfo.targetPath;
@@ -554,6 +1049,11 @@
       var tIsDir = tNode.type === 'dir';
       var tIsImg = !tIsDir && isImageName(tNode.name);
       var tImgInfo = buildFirstImageInfo(vfs, tPath, tNode, tIsDir, tIsImg);
+      var tLocalImgCount = tIsDir ? getDirectImageEntries(vfs, tPath).length : 0;
+      var tChapterInfo = tIsDir ? getDirChapterInfo(vfs, tPath, tImgInfo.hasImages) : { chapterCount: 0, firstReadablePath: '', coverThumb: '' };
+      var tFullMeta = tIsDir ? readDirMetadata(vfs, tPath) : null;
+      var tSummary = tFullMeta ? summarizeMetadata(tFullMeta, node.name, tLocalImgCount) : null;
+      var tInferredId = tIsDir ? (inferJmIdFromDirname(node.name) || inferJmIdFromDirname(baseName(tPath))) : '';
       return {
         name: node.name,
         path: tPath,
@@ -570,16 +1070,27 @@
         link_path: vpath,
         target_path: tPath,
         jm_view: tImgInfo.hasImages || tIsImg,
-        first_img_url: tImgInfo.firstImg
+        first_img_url: tImgInfo.firstImg,
+        meta: tSummary,
+        inferred_jm_id: tInferredId,
+        local_image_count: tLocalImgCount,
+        chapter_count: tChapterInfo.chapterCount,
+        first_readable_path: tChapterInfo.firstReadablePath,
+        cover_thumb: tChapterInfo.coverThumb
       };
     }
 
     var isDir = node.type === 'dir';
     var isImgFile = !isDir && isImageName(node.name);
     var imgInfo = buildFirstImageInfo(vfs, vpath, node, isDir, isImgFile);
+    var localImgCount = isDir ? getDirectImageEntries(vfs, vpath).length : 0;
+    var chapterInfo = isDir ? getDirChapterInfo(vfs, vpath, imgInfo.hasImages) : { chapterCount: 0, firstReadablePath: '', coverThumb: '' };
+    var fullMeta = isDir ? readDirMetadata(vfs, vpath) : null;
+    var summary = fullMeta ? summarizeMetadata(fullMeta, node.name, localImgCount) : null;
+    var inferredId = isDir ? inferJmIdFromDirname(node.name) : '';
     var href = isDir
       ? './index.html?path=' + manageQuoted
-      : buildThumbUrl(vpath, node);
+      : (isMetadataFilename(node.name) ? '#' : buildThumbUrl(vpath, node));
     return {
       name: node.name,
       path: vpath,
@@ -596,7 +1107,13 @@
       link_path: '',
       target_path: '',
       jm_view: imgInfo.hasImages || isImgFile,
-      first_img_url: imgInfo.firstImg
+      first_img_url: imgInfo.firstImg,
+      meta: summary,
+      inferred_jm_id: inferredId,
+      local_image_count: localImgCount,
+      chapter_count: chapterInfo.chapterCount,
+      first_readable_path: chapterInfo.firstReadablePath,
+      cover_thumb: chapterInfo.coverThumb
     };
   }
 
@@ -649,12 +1166,17 @@
       var dNode = vfs.nodes[d];
       return dNode && dNode.type === 'dir';
     });
+    var curDirImgCount = getDirectImageEntries(vfs, target).length;
+    var curMeta = readDirMetadata(vfs, target);
     return {
       path: target,
       quoted_path: encodeURIComponent(target),
       parent_path: parentPath(target),
       files: files,
-      drivers: activeDrivers.length ? activeDrivers : ['/']
+      drivers: activeDrivers.length ? activeDrivers : ['/'],
+      currentMeta: curMeta,
+      currentCanJmView: curDirImgCount > 0,
+      currentDirImageCount: curDirImgCount
     };
   }
 
@@ -728,6 +1250,7 @@
       };
     });
     var nextDir = getNextAlbumDir(vfs, dirPath);
+    var dirMeta = readDirMetadata(vfs, dirPath);
     return {
       status: 'ok',
       title: baseName(dirPath) || '根目录',
@@ -735,7 +1258,10 @@
       images: images,
       next_dir_path: nextDir ? encodeURIComponent(nextDir) : '',
       favorites: false,
-      initialPage: initialPage
+      initialPage: initialPage,
+      metadata: dirMeta,
+      inferred_jm_id: inferJmIdFromDirname(baseName(dirPath)),
+      dir_image_count: images.length
     };
   }
 
@@ -1206,6 +1732,9 @@
   }
 
   function readNodeBytes(node, originalFetch) {
+    if (typeof node.content === 'string') {
+      return Promise.resolve(new TextEncoder().encode(node.content));
+    }
     if (node.blobId) {
       return getBlobRecord(node.blobId).then(function (rec) {
         return rec && rec.blob ? rec.blob.arrayBuffer().then(function (buf) { return new Uint8Array(buf); }) : new Uint8Array(0);
@@ -1333,7 +1862,8 @@
     var initialEntries = {};
     var bmList = readCurrentOrDefaultBookmarks();
     bmList.forEach(function (bm, idx) {
-      initialEntries['bookmark:' + bm.path] = { value: bm, revision: idx + 1 };
+      var normKey = String(bm.path || '').replace(/\\/g, '/').replace(/\/+$/, '');
+      initialEntries['bookmark:' + normKey] = { value: bm, revision: idx + 1 };
     });
     var seeded = {
       version: 1,
@@ -1606,7 +2136,7 @@
         var nextRev = (Number(store.revision) || 0) + 1;
         store.revision = nextRev;
         if (chg.value === null) {
-          delete store.entries[chg.key];
+          store.entries[chg.key] = { value: null, revision: nextRev };
         } else {
           store.entries[chg.key] = { value: chg.value, revision: nextRev };
         }
@@ -1694,7 +2224,58 @@
     if (path === '/__jmv_missing__') return Promise.resolve(new Response('', { status: 404 }));
 
     if (path === '/api/info' && method === 'GET') {
-      return Promise.resolve(jsonResponse({ status: 'ok', version: '0.3.14', preview: true }, 200));
+      return Promise.resolve(jsonResponse({ status: 'ok', version: '0.3.16', auth_enabled: false, preview: true }, 200));
+    }
+
+    if (path === '/api/metadata' && method === 'GET') {
+      var metaVfs = loadVfs();
+      var reqMetaPath = resolveLegacyPath(url.searchParams.get('path') || '');
+      var metaNode = metaVfs.nodes[reqMetaPath];
+      if (metaNode && metaNode.type === 'link') {
+        var metaLink = resolveLinkNode(metaVfs, reqMetaPath);
+        if (!metaLink.broken && metaLink.targetNode) {
+          reqMetaPath = metaLink.targetPath;
+          metaNode = metaLink.targetNode;
+        }
+      }
+      if (metaNode && metaNode.type === 'file') {
+        reqMetaPath = parentPath(reqMetaPath);
+        metaNode = metaVfs.nodes[reqMetaPath];
+      }
+      if (!metaNode || metaNode.type !== 'dir') {
+        return Promise.resolve(jsonResponse({ error: '目录不存在' }, 404));
+      }
+      var dirMetaObj = readDirMetadata(metaVfs, reqMetaPath);
+      var dirImgCnt = getDirectImageEntries(metaVfs, reqMetaPath).length;
+      return Promise.resolve(jsonResponse({
+        status: 'ok',
+        path: reqMetaPath,
+        metadata: dirMetaObj,
+        summary: summarizeMetadata(dirMetaObj, baseName(reqMetaPath), dirImgCnt),
+        inferred_jm_id: inferJmIdFromDirname(baseName(reqMetaPath)),
+        dir_image_count: dirImgCnt
+      }, 200));
+    }
+
+    if (path === '/api/metadata/raw' && method === 'GET') {
+      var rawVfs = loadVfs();
+      var rawFilePath = resolveLegacyPath(url.searchParams.get('path') || '');
+      var rawNode = rawVfs.nodes[rawFilePath];
+      if (!rawNode || rawNode.type !== 'file') {
+        return Promise.resolve(jsonResponse({ error: '元数据文件不存在' }, 404));
+      }
+      if (!isMetadataFilename(rawNode.name)) {
+        return Promise.resolve(jsonResponse({ error: '仅支持预览已知漫画元数据文件' }, 400));
+      }
+      var rawFmt = METADATA_FILENAME_TO_FMT[rawNode.name.toLowerCase()] || '';
+      var rawText = typeof rawNode.content === 'string' ? rawNode.content : '';
+      return Promise.resolve(jsonResponse({
+        status: 'ok',
+        filename: rawNode.name,
+        format: rawFmt,
+        content: rawText,
+        download_url: 'data:text/plain;charset=utf-8,' + encodeURIComponent(rawText)
+      }, 200));
     }
 
     if (path === '/api/background' && method === 'GET') {
@@ -1855,6 +2436,75 @@
           saveMessages(msgStore);
           return jsonResponse({ status: 'ok' }, 200);
         }
+      }
+      if (path === '/api/metadata/backfill' && method === 'POST') {
+        var bfData = parsed.data || {};
+        var bfVfs = loadVfs();
+        var bfPath = resolveLegacyPath(bfData.path || '');
+        var bfNode = bfVfs.nodes[bfPath];
+        if (bfNode && bfNode.type === 'link') {
+          var bfLink = resolveLinkNode(bfVfs, bfPath);
+          if (!bfLink.broken && bfLink.targetNode) {
+            bfPath = bfLink.targetPath;
+            bfNode = bfLink.targetNode;
+          }
+        }
+        var isBatch = Boolean(bfData.batch) || ('recursive' in bfData) || ('dry_run' in bfData);
+        if (bfNode && bfNode.type === 'file') {
+          if (isBatch) return jsonResponse({ error: '批量补全需要目录路径，不能传入单个文件' }, 400);
+          bfPath = parentPath(bfPath);
+          bfNode = bfVfs.nodes[bfPath];
+        }
+        if (!bfNode || bfNode.type !== 'dir') {
+          return jsonResponse({ error: '目录不存在' }, 404);
+        }
+        if (isBatch) {
+          var recursive = bfData.recursive !== false;
+          var dryRun = Boolean(bfData.dry_run);
+          var overwriteBatch = Boolean(bfData.overwrite);
+          var comicDirs = discoverComicDirsInVfs(bfVfs, bfPath, recursive);
+          var report = {
+            status: 'ok',
+            root: bfPath,
+            total_dirs: comicDirs.length,
+            dry_run: dryRun,
+            planned: [],
+            succeeded: [],
+            skipped_exists: [],
+            skipped_no_id: [],
+            no_id_dirs: [],
+            failed: []
+          };
+          var rootPrefix = bfPath === '/' ? '/' : bfPath + '/';
+          comicDirs.forEach(function (cDir) {
+            if (!overwriteBatch && findDirMetadataNode(bfVfs, cDir)) {
+              report.skipped_exists.push({ path: cDir, status: 'skipped_exists' });
+              return;
+            }
+            var jid = inferJmIdFromDirname(baseName(cDir));
+            if (!jid) {
+              var rel = cDir === bfPath ? baseName(cDir) : (cDir.startsWith(rootPrefix) ? cDir.slice(rootPrefix.length) : cDir);
+              report.skipped_no_id.push({ path: cDir, status: 'skipped_no_id' });
+              report.no_id_dirs.push(rel || cDir);
+              return;
+            }
+            if (dryRun) {
+              report.planned.push({ path: cDir, jm_id: jid, status: 'planned' });
+              return;
+            }
+            var one = backfillSingleDirInVfs(bfVfs, cDir, jid, overwriteBatch);
+            if (one.status === 200) {
+              report.succeeded.push({ path: cDir, jm_id: jid, status: 'ok', written: one.body.written });
+            } else {
+              report.failed.push({ path: cDir, jm_id: jid, status: 'failed', error: one.error || '补全失败' });
+            }
+          });
+          return jsonResponse(report, 200);
+        }
+        var overwriteSingle = bfData.overwrite === undefined ? true : Boolean(bfData.overwrite);
+        var singleRes = backfillSingleDirInVfs(bfVfs, bfPath, bfData.jm_id, overwriteSingle);
+        if (singleRes.error) return jsonResponse({ error: singleRes.error }, singleRes.status || 400);
+        return jsonResponse(singleRes.body, 200);
       }
       if (path === '/api/sync/config') return handleSyncConfig(method, parsed);
       if (path === '/api/sync/state') return handleSyncState(method, parsed);
@@ -2115,6 +2765,10 @@
     joinPath: joinPath,
     formatBytes: formatBytes,
     isImageName: isImageName,
+    isMetadataFilename: isMetadataFilename,
+    inferJmIdFromDirname: inferJmIdFromDirname,
+    readDirMetadata: readDirMetadata,
+    summarizeMetadata: summarizeMetadata,
     loadVfs: loadVfs,
     listDirectory: listDirectory,
     getAlbumPayload: getAlbumPayload,

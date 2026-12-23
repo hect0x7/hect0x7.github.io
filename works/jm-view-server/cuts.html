@@ -20,17 +20,17 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="static/css/app.css?v=0.3.14.2">
-  <link rel="stylesheet" href="static/css/cuts-picker.css?v=0.3.14.2">
-  <link rel="stylesheet" href="static/css/cuts.css?v=0.3.14.2">
-  <script src="static/js/vfs-seed.js?v=0.3.14"></script>
-  <script src="static/js/mock-backend.js?v=0.3.14.2"></script>
-  <script src="static/js/mock-library.js?v=0.3.14"></script>
-  <script defer src="static/js/page-bootstrap.js?v=0.3.14.2"></script>
-  <script defer src="static/js/app.js?v=0.3.14.2"></script>
-  <script defer src="static/js/app-shell.js?v=0.3.14.2"></script>
-  <script defer src="static/js/cuts-picker.js?v=0.3.14.2"></script>
-  <script defer src="static/js/cuts.js?v=0.3.14.2"></script>
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.16">
+  <link rel="stylesheet" href="static/css/cuts-picker.css?v=0.3.16">
+  <link rel="stylesheet" href="static/css/cuts.css?v=0.3.16">
+  <script src="static/js/vfs-seed.js?v=0.3.16"></script>
+  <script src="static/js/mock-backend.js?v=0.3.16"></script>
+  <script src="static/js/mock-library.js?v=0.3.16"></script>
+  <script defer src="static/js/page-bootstrap.js?v=0.3.16"></script>
+  <script defer src="static/js/app.js?v=0.3.16"></script>
+  <script defer src="static/js/app-shell.js?v=0.3.16"></script>
+  <script defer src="static/js/cuts-picker.js?v=0.3.16"></script>
+  <script defer src="static/js/cuts.js?v=0.3.16"></script>
 </head>
 <body class="cuts">
 <div class="app">
@@ -55,7 +55,16 @@
             <div id="cutList" class="cuts-list"></div>
             <p>演示选集仅保存在此浏览器。<br>移动原图后，对应页会失效。</p>
           </aside>
-          <label class="cuts-select">我的选集<select id="cutSelect" class="input"></select></label>
+          <div class="cuts-select" id="cutSelectWrap">
+            <span class="cuts-select-label" id="cutSelectLabel">我的选集</span>
+            <div class="cuts-menu-anchor">
+              <button type="button" id="cutSelect" class="input cuts-menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="cutSelectPanel" aria-labelledby="cutSelectLabel cutSelectValue">
+                <span class="cuts-menu-trigger-text" id="cutSelectValue"></span>
+                <span class="cuts-menu-caret" aria-hidden="true">▾</span>
+              </button>
+              <div id="cutSelectPanel" class="jmv-popover cuts-menu-panel" role="menu" aria-labelledby="cutSelectLabel" hidden></div>
+            </div>
+          </div>
           <section class="cuts-editor" aria-label="剪辑选集">
             <header class="card cuts-guide" id="cutGuide" hidden>
               <div>

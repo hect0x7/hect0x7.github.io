@@ -1,6 +1,6 @@
 (function () {
   window.JMV_VFS_SEED = {
-  "version": 3,
+  "version": 4,
   "defaultPath": "/",
   "drivers": [
     "/",
@@ -62,6 +62,52 @@
       "size": 267016,
       "ctime": "2026-12-12 12:00:00",
       "mtime": "2026-12-12 12:00:00",
+      "sitePath": "works/jm-view-server/static/sample/04.webp"
+    },
+    "/海上列车 · 跨页示例/meta_jm.yml": {
+      "type": "file",
+      "name": "meta_jm.yml",
+      "size": 768,
+      "ctime": "2026-12-23 10:00:00",
+      "mtime": "2026-12-23 10:00:00",
+      "content": "schema_version: 1\nsource: jmcomic\nalbum_id: '100316'\nname: 海上列车 · 跨页示例\nauthors:\n  - 苍蓝铁道社\nworks:\n  - 海上列车\ntags:\n  - 跨页示例\n  - 治愈\n  - 列车\n  - 全彩\nactors:\n  - 鲸鱼\npage_count: 4\npub_date: '2026-12-12'\nupdate_date: '2026-12-23'\nstats:\n  likes: '1.2K'\n  views: '18.4K'\n  comment_count: 42\ndescription: 一列驶过浅海的午后列车，第 3、4 页组成一幅完整的鲸鱼跨页画面。可在阅读器中打开缩略图总览体验智能校对与双页对齐。\nphoto:\n  photo_id: '100316'\n  index: 1\n  title: 第一话 · 跨页鲸鱼\n  page_count: 4\nepisodes:\n  - photo_id: '100316'\n    index: 1\n    title: 第一话 · 跨页鲸鱼\n  - photo_id: '100317'\n    index: 2\n    title: 第二话 · 潮汐车站\n"
+    },
+    "/[JM422866] 待补全示例": {
+      "type": "dir",
+      "name": "[JM422866] 待补全示例",
+      "ctime": "2026-12-22 18:30:00",
+      "mtime": "2026-12-22 18:30:00"
+    },
+    "/[JM422866] 待补全示例/01.webp": {
+      "type": "file",
+      "name": "01.webp",
+      "size": 168060,
+      "ctime": "2026-12-22 18:30:00",
+      "mtime": "2026-12-22 18:30:00",
+      "sitePath": "works/jm-view-server/static/sample/01.webp"
+    },
+    "/[JM422866] 待补全示例/02.webp": {
+      "type": "file",
+      "name": "02.webp",
+      "size": 159406,
+      "ctime": "2026-12-22 18:30:00",
+      "mtime": "2026-12-22 18:30:00",
+      "sitePath": "works/jm-view-server/static/sample/02.webp"
+    },
+    "/[JM422866] 待补全示例/03.webp": {
+      "type": "file",
+      "name": "03.webp",
+      "size": 240788,
+      "ctime": "2026-12-22 18:30:00",
+      "mtime": "2026-12-22 18:30:00",
+      "sitePath": "works/jm-view-server/static/sample/03.webp"
+    },
+    "/[JM422866] 待补全示例/04.webp": {
+      "type": "file",
+      "name": "04.webp",
+      "size": 267016,
+      "ctime": "2026-12-22 18:30:00",
+      "mtime": "2026-12-22 18:30:00",
       "sitePath": "works/jm-view-server/static/sample/04.webp"
     },
     "/": {
@@ -864,6 +910,14 @@
       "ctime": "2026-11-14 19:01:00",
       "mtime": "2026-11-14 19:01:00"
     },
+    "/works/红叶季穿搭指南/ComicInfo.xml": {
+      "type": "file",
+      "name": "ComicInfo.xml",
+      "size": 612,
+      "ctime": "2026-12-23 09:30:00",
+      "mtime": "2026-12-23 09:30:00",
+      "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <Title>红叶季穿搭指南 · 秋季特辑</Title>\n  <Series>四季旅拍图鉴</Series>\n  <Writer>秋枫编辑部</Writer>\n  <Penciller>林间视觉</Penciller>\n  <Tags>穿搭, 秋季, 红叶, 旅拍</Tags>\n  <Summary>涵盖东京、京都、北海道等多地深秋红叶季的日常层叠穿搭与配色灵感，以 ComicInfo.xml 格式记录元数据。</Summary>\n  <PageCount>13</PageCount>\n  <Year>2026</Year>\n  <Month>11</Month>\n  <Day>14</Day>\n</ComicInfo>\n"
+    },
     "/works/红叶季穿搭指南/hero-v4.webp": {
       "type": "file",
       "name": "hero-v4.webp",
@@ -973,6 +1027,14 @@
       "name": "花落为素，叶燃成日",
       "ctime": "2026-11-14 19:00:00",
       "mtime": "2026-11-14 19:00:00"
+    },
+    "/works/花落为素，叶燃成日/metadata.opf": {
+      "type": "file",
+      "name": "metadata.opf",
+      "size": 688,
+      "ctime": "2026-12-23 09:00:00",
+      "mtime": "2026-12-23 09:00:00",
+      "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" unique-identifier=\"uuid_id\" version=\"2.0\">\n  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:opf=\"http://www.idpf.org/2007/opf\">\n    <dc:title>花落为素，叶燃成日</dc:title>\n    <dc:creator opf:role=\"aut\">素日工作室</dc:creator>\n    <dc:subject>设定集</dc:subject>\n    <dc:subject>和风</dc:subject>\n    <dc:subject>色彩研究</dc:subject>\n    <dc:date>2026-11-14</dc:date>\n    <dc:description>以春樱与秋枫的意象对照为主轴的视觉旗帜与纹样设计设定集，以 Calibre metadata.opf 格式保存元数据。</dc:description>\n  </metadata>\n</package>\n"
     },
     "/works/花落为素，叶燃成日/flag-concept.webp": {
       "type": "file",

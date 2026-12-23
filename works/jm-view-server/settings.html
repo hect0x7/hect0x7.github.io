@@ -18,10 +18,10 @@
   <script>
     (function(){var s=localStorage.getItem('jmv-theme'),p=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',s||(p?'dark':'light'));})();
   </script>
-  <link rel="stylesheet" href="static/css/app.css?v=0.3.14.2">
-  <link rel="stylesheet" href="static/css/sync-settings.css?v=0.3.14">
-  <script src="static/js/vfs-seed.js?v=0.3.14"></script>
-  <script src="static/js/mock-backend.js?v=0.3.14.2"></script>
+  <link rel="stylesheet" href="static/css/app.css?v=0.3.16">
+  <link rel="stylesheet" href="static/css/sync-settings.css?v=0.3.16">
+  <script src="static/js/vfs-seed.js?v=0.3.16"></script>
+  <script src="static/js/mock-backend.js?v=0.3.16"></script>
 </head>
 <body class="settings-page">
 <div class="app">
@@ -31,6 +31,7 @@
       <span class="settings-top-title">设置</span>
       <div class="spacer"></div>
       <span class="settings-local-badge">在线演示 · 仅本浏览器</span>
+      <button type="button" class="mobile-theme-toggle theme-toggle" id="mobileThemeToggle" role="switch" aria-checked="false" aria-label="切换深色模式" title="切换深色模式" onclick="toggleTheme(this)"><span class="knob" aria-hidden="true"></span></button>
     </div>
 
     <div class="content settings-content">
@@ -61,13 +62,13 @@
               <p>主题色和背景会立即应用到当前页面。</p>
             </div>
             <div class="settings-card-grid">
-              <div class="settings-card">
-                <label class="settings-label" for="themeSelect"><span class="settings-icon" data-settings-icon="sun" aria-hidden="true"></span>颜色模式</label>
-                <select id="themeSelect" class="settings-select">
-                  <option value="system">跟随系统</option>
-                  <option value="light">浅色</option>
-                  <option value="dark">深色</option>
-                </select>
+              <div class="settings-card settings-card-wide">
+                <div class="settings-label" id="themeSegmentLabel"><span class="settings-icon" data-settings-icon="sun" aria-hidden="true"></span>颜色模式</div>
+                <div class="settings-segment settings-segment-three" id="themeSegment" role="radiogroup" aria-labelledby="themeSegmentLabel" style="max-width:380px">
+                  <button type="button" role="radio" data-value="system" aria-checked="false">跟随系统</button>
+                  <button type="button" role="radio" data-value="light" aria-checked="false"><span class="settings-icon" data-settings-icon="sun" aria-hidden="true"></span>浅色</button>
+                  <button type="button" role="radio" data-value="dark" aria-checked="false"><span class="settings-icon" data-settings-icon="moon" aria-hidden="true"></span>深色</button>
+                </div>
               </div>
               <div class="settings-card settings-card-wide">
                 <div class="settings-label"><span class="settings-icon" data-settings-icon="palette" aria-hidden="true"></span>主题色</div>
@@ -269,13 +270,13 @@
   <nav class="mobile-bar"></nav>
 </div>
 
-<script src="static/js/page-bootstrap.js?v=0.3.14.2"></script>
-<script src="static/js/app.js?v=0.3.14.2"></script>
-<script src="static/js/sync.js?v=0.3.14"></script>
-<script src="static/js/reader-sync.js?v=0.3.14"></script>
-<script src="static/js/app-shell.js?v=0.3.14.2"></script>
-<script src="static/js/settings.js?v=0.3.14.2"></script>
+<script src="static/js/page-bootstrap.js?v=0.3.16"></script>
+<script src="static/js/app.js?v=0.3.16"></script>
+<script src="static/js/sync.js?v=0.3.16"></script>
+<script src="static/js/reader-sync.js?v=0.3.16"></script>
+<script src="static/js/app-shell.js?v=0.3.16"></script>
+<script src="static/js/settings.js?v=0.3.16"></script>
 <script>renderShell('settings'); initSettingsPage();</script>
-<script src="static/js/sync-settings.js?v=0.3.14"></script>
+<script src="static/js/sync-settings.js?v=0.3.16"></script>
 </body>
 </html>
