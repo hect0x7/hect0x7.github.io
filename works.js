@@ -70,7 +70,7 @@ const WORKS = [
   {
     slug: "jm-view-server",
     shortTitle: { zh: "JM View Server", ja: "JM View Server", en: "JM View Server" },
-    updatedOn: "2026-12-13",
+    updatedOn: "2026-12-24",
     cover: "works/jm-view-server/cover.webp",
     title: {
       zh: "JM View Server 在线预览",
@@ -78,9 +78,9 @@ const WORKS = [
       en: "JM View Server Live Preview",
     },
     desc: {
-      zh: "远程文件管理与漫画双页阅读器预览，支持多视图与底片重排。",
-      ja: "ファイル管理とマンガ見開き閲覧のオンラインプレビュー。",
-      en: "Live preview of a file manager and double-page manga reader.",
+      zh: "本地漫画书架与双页阅读器在线预览，支持元数据筛选、扫码直连与自动更新面板。",
+      ja: "ローカル漫画本棚・見開きビューアーのオンラインプレビュー（メタデータ・QR・更新パネル対応）。",
+      en: "Live preview of a local comic server & double-page reader with metadata, LAN QR, and auto-update UI.",
     },
     tags: {
       zh: ["文件管理", "阅读器", "交互原型"],

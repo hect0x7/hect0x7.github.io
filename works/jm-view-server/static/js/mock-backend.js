@@ -2215,6 +2215,145 @@
     });
   }
 
+  var DEMO_UPDATE_DEFAULT_FEED = 'https://api.github.com/repos/hect0x7/jm-view-server/releases/latest';
+  var demoAboutState = {
+    auto_check: true,
+    custom_feed_url: '',
+    checked_at: Math.floor(Date.now() / 1000) - 180,
+    started_at: Math.floor(Date.now() / 1000) - 420,
+    root: '/works/comics',
+    port: 8080,
+    open_browser: true,
+    autostart: false
+  };
+  var DEMO_V040_CHANGELOG = [
+    '### 新增功能',
+    '- 新增免装 Python 的独立安装包与便携版：Windows 安装包（免 UAC、桌面快捷方式、文件夹右键「用 jm-view-server 打开」）、macOS arm64 与 Linux x64，随 Release 附带 `SHA256SUMS.txt`。',
+    '- 新增 Windows 原生系统托盘、单实例保护与持久化桌面配置，双击 `jm-view-server.exe` 无黑窗后台运行。',
+    '- 新增应用内与命令行自动更新：支持可选「启动时自动检查」、自定义 HTTPS 镜像源、结构化 Changelog 与 `SHA256SUMS.txt` 校验。',
+    '- 新增离线局域网扫码连接（`/api/lan_qr.svg`）：点击顶栏地址胶囊即可手机扫码直达。',
+    '### 体验优化',
+    '- 冻结桌面模式默认监听 `8080`（冲突自动顺延 `8081-8099`），并适配冻结模式下的视频缩略图与 HTTPS 证书加载。',
+    '- 在设置页新增「关于与更新」中心，统一管理版本更新、扫码连接与本机服务状态。'
+  ].join('\n');
+
+  function handleAboutAndDesktopDemo(path, method, parsed) {
+    var body = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : {};
+    var activeFeed = demoAboutState.custom_feed_url || DEMO_UPDATE_DEFAULT_FEED;
+
+    if (path === '/api/update/check' && method === 'GET') {
+      demoAboutState.checked_at = Math.floor(Date.now() / 1000);
+      return jsonResponse({
+        current: '0.4.0',
+        latest: '0.4.0',
+        available: false,
+        kind: 'setup',
+        can_apply: false,
+        notes: DEMO_V040_CHANGELOG,
+        html_url: 'https://github.com/hect0x7/jm-view-server/releases/tag/v0.4.0',
+        download_url: 'https://github.com/hect0x7/jm-view-server/releases/download/v0.4.0/jm-view-server-0.4.0-windows-x64-setup.exe',
+        feed_url: activeFeed,
+        default_feed_url: DEMO_UPDATE_DEFAULT_FEED,
+        custom_feed_url: demoAboutState.custom_feed_url,
+        auto_check: demoAboutState.auto_check,
+        published_at: '2026-12-24T06:35:00Z',
+        asset: {
+          name: 'jm-view-server-0.4.0-windows-x64-setup.exe',
+          size: 22500000,
+          download_url: 'https://github.com/hect0x7/jm-view-server/releases/download/v0.4.0/jm-view-server-0.4.0-windows-x64-setup.exe'
+        },
+        sha256_verified_required: true,
+        checked_at: demoAboutState.checked_at,
+        error: null,
+        pip_command: 'python -m pip install -U jm-view-server'
+      }, 200);
+    }
+
+    if (path === '/api/update/settings') {
+      if (method === 'PUT') {
+        if (typeof body.auto_check === 'boolean') {
+          demoAboutState.auto_check = body.auto_check;
+        }
+        if (typeof body.custom_feed_url === 'string') {
+          var trimmed = body.custom_feed_url.trim();
+          if (trimmed && !/^https:\/\//i.test(trimmed)) {
+            return jsonResponse({ error: '自定义更新地址必须使用 https:// 协议' }, 400);
+          }
+          demoAboutState.custom_feed_url = trimmed;
+        }
+      }
+      var currentFeed = demoAboutState.custom_feed_url || DEMO_UPDATE_DEFAULT_FEED;
+      return jsonResponse({
+        auto_check: demoAboutState.auto_check,
+        custom_feed_url: demoAboutState.custom_feed_url,
+        active_feed_url: currentFeed,
+        default_feed_url: DEMO_UPDATE_DEFAULT_FEED,
+        env_override: false,
+        editable: true
+      }, 200);
+    }
+
+    if (path === '/api/update/status' && method === 'GET') {
+      return jsonResponse({ state: 'idle', progress: 0, downloaded: 0, total: 0, version: null, error: null }, 200);
+    }
+
+    if (path === '/api/update/apply' && method === 'POST') {
+      return jsonResponse({ error: '在线演示模式不执行安装包下载，请点击下方安装包链接前往 GitHub Releases 获取。' }, 409);
+    }
+
+    if (path === '/api/desktop/status' && method === 'GET') {
+      return jsonResponse({
+        desktop: true,
+        version: '0.4.0',
+        mode: 'setup',
+        root: demoAboutState.root,
+        port: demoAboutState.port,
+        preferred_port: demoAboutState.port,
+        lan_url: 'https://hect0x7.github.io/works/jm-view-server/',
+        log_dir: '~/.jm_view_server/logs',
+        data_dir: '~/.jm_view_server',
+        autostart: demoAboutState.autostart,
+        autostart_supported: true,
+        pick_folder_supported: false,
+        open_browser: demoAboutState.open_browser,
+        check_update: demoAboutState.auto_check,
+        password_set: false,
+        started_at: demoAboutState.started_at
+      }, 200);
+    }
+
+    if (path === '/api/desktop/config' && method === 'PUT') {
+      if (typeof body.root === 'string' && body.root.trim()) {
+        demoAboutState.root = body.root.trim();
+      }
+      if (body.port !== undefined) {
+        var nextPort = parseInt(body.port, 10);
+        if (!Number.isFinite(nextPort) || nextPort < 1 || nextPort > 65535) {
+          return jsonResponse({ ok: false, error: '端口号需在 1–65535 之间' }, 400);
+        }
+        demoAboutState.port = nextPort;
+      }
+      if (typeof body.open_browser === 'boolean') demoAboutState.open_browser = body.open_browser;
+      if (typeof body.autostart === 'boolean') demoAboutState.autostart = body.autostart;
+      if (typeof body.check_update === 'boolean') demoAboutState.auto_check = body.check_update;
+      return jsonResponse({ ok: true, restart: false, port: demoAboutState.port }, 200);
+    }
+
+    if (path === '/api/desktop/pick-folder' && method === 'POST') {
+      return jsonResponse({ path: null }, 200);
+    }
+
+    if (path === '/api/desktop/open-path' && method === 'POST') {
+      return jsonResponse({ ok: true, demo: true }, 200);
+    }
+
+    if (path === '/api/desktop/shutdown' && method === 'POST') {
+      return jsonResponse({ ok: true, demo: true }, 200);
+    }
+
+    return jsonResponse({ error: 'Unhandled demo endpoint: ' + path }, 404);
+  }
+
   function dispatchMockRequest(urlStr, init, originalFetch) {
     var url = new URL(urlStr, window.location.href);
     var path = canonicalApiPath(url.pathname);
@@ -2224,7 +2363,29 @@
     if (path === '/__jmv_missing__') return Promise.resolve(new Response('', { status: 404 }));
 
     if (path === '/api/info' && method === 'GET') {
-      return Promise.resolve(jsonResponse({ status: 'ok', version: '0.3.16', auth_enabled: false, preview: true }, 200));
+      return Promise.resolve(jsonResponse({
+        status: 'ok',
+        name: 'jm-view-server',
+        version: '0.4.0',
+        auth_enabled: false,
+        preview: true,
+        mode: 'setup',
+        desktop: true,
+        update: { available: false, latest: '0.4.0' }
+      }, 200));
+    }
+
+    if (path === '/api/lan_qr.svg' && method === 'GET') {
+      var demoQrSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 37 37" width="37" height="37" shape-rendering="crispEdges" role="img" aria-label="QR code"><path fill="currentColor" d="M2,2h7v1h-7zM11,2h2v1h-2zM14,2h1v1h-1zM18,2h1v1h-1zM20,2h6v1h-6zM28,2h7v1h-7zM2,3h1v1h-1zM8,3h1v1h-1zM14,3h1v1h-1zM17,3h1v1h-1zM20,3h1v1h-1zM22,3h3v1h-3zM26,3h1v1h-1zM28,3h1v1h-1zM34,3h1v1h-1zM2,4h1v1h-1zM4,4h3v1h-3zM8,4h1v1h-1zM10,4h1v1h-1zM12,4h1v1h-1zM16,4h1v1h-1zM22,4h3v1h-3zM26,4h1v1h-1zM28,4h1v1h-1zM30,4h3v1h-3zM34,4h1v1h-1zM2,5h1v1h-1zM4,5h3v1h-3zM8,5h1v1h-1zM10,5h3v1h-3zM17,5h1v1h-1zM20,5h1v1h-1zM24,5h1v1h-1zM26,5h1v1h-1zM28,5h1v1h-1zM30,5h3v1h-3zM34,5h1v1h-1zM2,6h1v1h-1zM4,6h3v1h-3zM8,6h1v1h-1zM10,6h2v1h-2zM15,6h4v1h-4zM22,6h1v1h-1zM24,6h2v1h-2zM28,6h1v1h-1zM30,6h3v1h-3zM34,6h1v1h-1zM2,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM12,7h1v1h-1zM14,7h2v1h-2zM19,7h3v1h-3zM23,7h1v1h-1zM26,7h1v1h-1zM28,7h1v1h-1zM34,7h1v1h-1zM2,8h7v1h-7zM10,8h1v1h-1zM12,8h1v1h-1zM14,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM26,8h1v1h-1zM28,8h7v1h-7zM10,9h1v1h-1zM13,9h2v1h-2zM16,9h1v1h-1zM18,9h1v1h-1zM20,9h4v1h-4zM25,9h1v1h-1zM2,10h1v1h-1zM4,10h5v1h-5zM12,10h1v1h-1zM15,10h2v1h-2zM18,10h5v1h-5zM28,10h5v1h-5zM3,11h1v1h-1zM5,11h1v1h-1zM9,11h1v1h-1zM11,11h2v1h-2zM15,11h2v1h-2zM18,11h9v1h-9zM28,11h2v1h-2zM31,11h2v1h-2zM34,11h1v1h-1zM2,12h1v1h-1zM4,12h1v1h-1zM7,12h6v1h-6zM15,12h5v1h-5zM26,12h2v1h-2zM30,12h1v1h-1zM32,12h2v1h-2zM3,13h2v1h-2zM11,13h1v1h-1zM14,13h2v1h-2zM18,13h3v1h-3zM23,13h1v1h-1zM27,13h2v1h-2zM30,13h3v1h-3zM34,13h1v1h-1zM3,14h4v1h-4zM8,14h1v1h-1zM10,14h1v1h-1zM12,14h1v1h-1zM16,14h1v1h-1zM18,14h1v1h-1zM21,14h2v1h-2zM30,14h2v1h-2zM34,14h1v1h-1zM2,15h3v1h-3zM11,15h4v1h-4zM17,15h1v1h-1zM19,15h2v1h-2zM23,15h1v1h-1zM25,15h1v1h-1zM28,15h1v1h-1zM31,15h1v1h-1zM33,15h2v1h-2zM4,16h1v1h-1zM7,16h2v1h-2zM11,16h1v1h-1zM13,16h1v1h-1zM16,16h4v1h-4zM22,16h1v1h-1zM24,16h1v1h-1zM26,16h3v1h-3zM31,16h3v1h-3zM2,17h2v1h-2zM5,17h2v1h-2zM9,17h1v1h-1zM13,17h3v1h-3zM17,17h1v1h-1zM20,17h1v1h-1zM23,17h6v1h-6zM32,17h1v1h-1zM2,18h1v1h-1zM8,18h1v1h-1zM10,18h3v1h-3zM17,18h1v1h-1zM19,18h1v1h-1zM27,18h1v1h-1zM29,18h2v1h-2zM34,18h1v1h-1zM3,19h1v1h-1zM5,19h1v1h-1zM12,19h1v1h-1zM14,19h1v1h-1zM18,19h1v1h-1zM20,19h3v1h-3zM25,19h1v1h-1zM28,19h2v1h-2zM31,19h2v1h-2zM34,19h1v1h-1zM2,20h1v1h-1zM4,20h1v1h-1zM7,20h2v1h-2zM10,20h3v1h-3zM14,20h1v1h-1zM16,20h3v1h-3zM20,20h1v1h-1zM24,20h1v1h-1zM27,20h4v1h-4zM32,20h2v1h-2zM3,21h1v1h-1zM7,21h1v1h-1zM10,21h3v1h-3zM14,21h2v1h-2zM18,21h1v1h-1zM22,21h6v1h-6zM29,21h6v1h-6zM3,22h2v1h-2zM8,22h1v1h-1zM10,22h2v1h-2zM13,22h2v1h-2zM17,22h1v1h-1zM20,22h1v1h-1zM23,22h1v1h-1zM27,22h1v1h-1zM29,22h3v1h-3zM33,22h2v1h-2zM2,23h4v1h-4zM7,23h1v1h-1zM9,23h1v1h-1zM11,23h1v1h-1zM13,23h1v1h-1zM15,23h1v1h-1zM17,23h3v1h-3zM22,23h1v1h-1zM25,23h1v1h-1zM27,23h2v1h-2zM31,23h1v1h-1zM34,23h1v1h-1zM2,24h1v1h-1zM5,24h1v1h-1zM7,24h2v1h-2zM10,24h6v1h-6zM20,24h2v1h-2zM24,24h1v1h-1zM28,24h1v1h-1zM31,24h3v1h-3zM2,25h1v1h-1zM4,25h1v1h-1zM6,25h1v1h-1zM9,25h1v1h-1zM11,25h1v1h-1zM13,25h2v1h-2zM18,25h1v1h-1zM21,25h3v1h-3zM29,25h6v1h-6zM2,26h1v1h-1zM5,26h9v1h-9zM15,26h2v1h-2zM18,26h2v1h-2zM21,26h2v1h-2zM24,26h1v1h-1zM26,26h6v1h-6zM33,26h2v1h-2zM10,27h4v1h-4zM15,27h1v1h-1zM18,27h5v1h-5zM26,27h1v1h-1zM30,27h1v1h-1zM32,27h1v1h-1zM34,27h1v1h-1zM2,28h7v1h-7zM11,28h1v1h-1zM16,28h4v1h-4zM22,28h1v1h-1zM24,28h3v1h-3zM28,28h1v1h-1zM30,28h1v1h-1zM32,28h1v1h-1zM2,29h1v1h-1zM8,29h1v1h-1zM10,29h2v1h-2zM14,29h2v1h-2zM18,29h3v1h-3zM25,29h2v1h-2zM30,29h5v1h-5zM2,30h1v1h-1zM4,30h3v1h-3zM8,30h1v1h-1zM10,30h2v1h-2zM15,30h1v1h-1zM18,30h1v1h-1zM21,30h4v1h-4zM26,30h6v1h-6zM2,31h1v1h-1zM4,31h3v1h-3zM8,31h1v1h-1zM10,31h1v1h-1zM12,31h1v1h-1zM15,31h1v1h-1zM17,31h1v1h-1zM19,31h2v1h-2zM23,31h1v1h-1zM25,31h3v1h-3zM30,31h3v1h-3zM34,31h1v1h-1zM2,32h1v1h-1zM4,32h3v1h-3zM8,32h1v1h-1zM10,32h2v1h-2zM15,32h5v1h-5zM22,32h1v1h-1zM24,32h3v1h-3zM28,32h2v1h-2zM2,33h1v1h-1zM8,33h1v1h-1zM13,33h5v1h-5zM23,33h2v1h-2zM30,33h3v1h-3zM2,34h7v1h-7zM10,34h1v1h-1zM12,34h3v1h-3zM16,34h2v1h-2zM19,34h2v1h-2zM24,34h6v1h-6zM33,34h1v1h-1z"/></svg>';
+      return Promise.resolve(new Response(demoQrSvg, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-JMV-LAN-URL': 'https://hect0x7.github.io/works/jm-view-server/',
+          'X-JMV-LAN-Reachable': '1'
+        }
+      }));
     }
 
     if (path === '/api/metadata' && method === 'GET') {
@@ -2508,6 +2669,9 @@
       }
       if (path === '/api/sync/config') return handleSyncConfig(method, parsed);
       if (path === '/api/sync/state') return handleSyncState(method, parsed);
+      if (path.indexOf('/api/update/') === 0 || path.indexOf('/api/desktop/') === 0) {
+        return handleAboutAndDesktopDemo(path, method, parsed);
+      }
 
       return jsonResponse({ status: 'error', error: 'Unhandled mock endpoint: ' + path }, 404);
     });

@@ -22,6 +22,7 @@ function renderShell(active) {
   const settingsNav = { key: 'settings', label: '设置', icon: 'settings', href: './settings.html' };
   const mobileNav = primaryNav.concat([settingsNav]);
   const renderNavIcon = n => (n.svg ? n.svg : icon(n.icon));
+  const renderSettingsIcon = n => `<i class="nav-ico">${renderNavIcon(n)}<em class="update-dot" aria-hidden="true"></em></i>`;
   const authAttr = document.documentElement.getAttribute('data-auth-enabled') ||
     (document.body && document.body.getAttribute('data-auth-enabled'));
   const showLogout = authAttr !== '0' && authAttr !== 'false';
@@ -43,7 +44,7 @@ function renderShell(active) {
           <span class="sidebar-theme-title"><span class="sidebar-theme-ico" aria-hidden="true">${icon('moon')}</span><span class="sidebar-theme-label">深色模式</span></span>
           <button type="button" class="theme-toggle" role="switch" aria-checked="false" aria-label="切换深色模式" onclick="toggleTheme(this)"><span class="knob"></span></button>
         </div>
-        <a href="${settingsNav.href}" class="nav-item ${active==='settings'?'active':''}" title="${settingsNav.label}" aria-label="${settingsNav.label}">${renderNavIcon(settingsNav)}<span>${settingsNav.label}</span></a>
+        <a href="${settingsNav.href}" class="nav-item ${active==='settings'?'active':''}" data-nav-key="settings" title="${settingsNav.label}" aria-label="${settingsNav.label}">${renderSettingsIcon(settingsNav)}<span>${settingsNav.label}</span></a>
         <button type="button" class="nav-item" onclick="window.JmvMock && window.JmvMock.resetDemo()" style="width:100%;text-align:left">${icon('reset')}<span>恢复初始内容</span></button>
         <a href="../../" class="nav-item" title="返回作品集主页" aria-label="返回作品集主页">${icon('portfolioBack')}<span>返回作品集</span></a>
         ${showLogout ? `<a href="./login.html?logout=1" class="nav-item nav-item-danger" title="退出登录" aria-label="退出登录">${icon('logout')}<span>退出登录</span></a>` : ''}
@@ -69,7 +70,7 @@ function renderShell(active) {
   initSidebarResize();
   const mbar = document.querySelector('.mobile-bar');
   if (mbar) {
-    mbar.innerHTML = mobileNav.map(n => `<a href="${n.href}" class="${n.key===active?'active':''}"${n.key==='upload'?' data-jmv-upload-link':''}>${renderNavIcon(n)}<span>${n.label.replace('局域网','')}</span></a>`).join('');
+    mbar.innerHTML = mobileNav.map(n => `<a href="${n.href}" class="${n.key===active?'active':''}"${n.key==='upload'?' data-jmv-upload-link':''}${n.key==='settings'?' data-nav-key="settings"':''}>${n.key==='settings'?renderSettingsIcon(n):renderNavIcon(n)}<span>${n.label.replace('局域网','')}</span></a>`).join('');
   }
   // 主题开关初始图标与无障碍状态
   if (window.syncThemeToggleControls) {
@@ -81,8 +82,7 @@ function renderShell(active) {
   // 动态拉取后端版本号及鉴权状态
   if (!/(?:^|\/)login(?:\.html)?\/?$/.test(window.location.pathname || '')) {
     fetch('/api/info').then(r => (r.ok ? r.json() : null)).then(data => {
-      const badge = document.getElementById('app-version-badge');
-      if (badge && data && data.version) badge.textContent = `在线演示 · v${data.version}`;
+      applyUpdateHint(data);
       if (data && data.auth_enabled === false) {
         document.querySelectorAll('.sidebar-foot a[href="./login.html?logout=1"]').forEach(el => el.remove());
       }
@@ -91,6 +91,32 @@ function renderShell(active) {
   if (active === 'files') setTimeout(function() { showJmvOnboarding(false); }, 450);
 }
 window.renderShell = renderShell;
+
+var cachedAppVersion = '';
+function applyUpdateHint(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.version) cachedAppVersion = String(data.version);
+  const version = cachedAppVersion;
+  const update = data.update && typeof data.update === 'object' ? data.update : null;
+  const available = !!(update && update.available && update.latest);
+  const badge = document.getElementById('app-version-badge');
+  if (badge) {
+    if (available) {
+      badge.textContent = `在线演示 · v${version} → v${update.latest}`;
+      badge.title = `有新版本 v${update.latest}，可在设置 · 关于与更新中查看`;
+    } else {
+      badge.textContent = version ? `在线演示 · v${version}` : '在线演示';
+      badge.removeAttribute('title');
+    }
+  }
+  document.querySelectorAll('[data-nav-key="settings"]').forEach(el => {
+    el.classList.toggle('has-update', available);
+    const label = available ? `设置（有新版本 v${update.latest}）` : '设置';
+    el.setAttribute('title', label);
+    el.setAttribute('aria-label', label);
+  });
+}
+window.applyUpdateHint = applyUpdateHint;
 
 /* 侧栏拖拽改宽度：拖动时平滑跟随指针（含折叠态往右拖也能顺滑展开），
    只在“松手时”判定——最终宽度小于阈值才锁进折叠，否则保持该宽度。
